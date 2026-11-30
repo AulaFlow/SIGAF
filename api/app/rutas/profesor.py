@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, status
 
 from ..dominio.personas import Profesor, Rol
+from ..esquemas.asistencias import AsistenciaDelGrupo, ListaDeAsistencia, ListaRegistrada
 from ..esquemas.calificaciones import CalificacionNueva, CalificacionRegistrada
 from ..esquemas.entregas import CalificacionDeEntrega, EntregaCalificada, EntregaDeTarea
 from ..esquemas.estadisticas import ResumenDeGrupo
@@ -50,6 +52,23 @@ def entregas_de_tarea(tarea_id: IdRuta, profesor: ProfesorActual,
     """Quién entregó, cuándo, si fue tardía y su calificación. El entrega_id es el
     que se usa para calificar."""
     return servicio.entregas_de_tarea(profesor, tarea_id)
+
+
+@router.put("/grupos/{grupo_id}/asistencias", response_model=ListaRegistrada,
+            summary="Pasar lista", responses=errores(NO_ENCONTRADO))
+def pasar_lista(grupo_id: IdRuta, lista: ListaDeAsistencia, profesor: ProfesorActual,
+                servicio: Profesores) -> ListaRegistrada:
+    """Estado de cada alumno ese día. Si ya había lista ese día, se corrige.
+    Todo o nada: si un alumno no está inscrito en el grupo, no se guarda nada (404)."""
+    return servicio.pasar_lista(profesor, grupo_id, lista)
+
+
+@router.get("/grupos/{grupo_id}/asistencias", response_model=list[AsistenciaDelGrupo],
+            summary="Lista de asistencia de un día", responses=errores(NO_ENCONTRADO))
+def asistencia_de_grupo(grupo_id: IdRuta, fecha: date, profesor: ProfesorActual,
+                        servicio: Profesores) -> list[AsistenciaDelGrupo]:
+    """Los alumnos del grupo con su estado en esa fecha (?fecha=AAAA-MM-DD); null si falta."""
+    return servicio.asistencia_de_grupo(profesor, grupo_id, fecha)
 
 
 @router.post("/grupos/{grupo_id}/tareas", response_model=Tarea,

@@ -115,3 +115,19 @@ def test_una_tarea_ajena_es_no_encontrada():
     srv, _ = servicio(None)
     with pytest.raises(NoEncontradoError, match="no es de tus grupos"):
         srv.tarea(ALUMNO, 3)
+
+
+def test_mis_entregas_del_alumno_del_token():
+    srv, cur = servicio([{"entrega_id": 9, "tarea_id": 3, "titulo": "P1", "materia": "Datos",
+                          "entregada_en": AHORA, "estado": "tardia", "archivo_ruta": None,
+                          "archivo_tipo": None, "calificacion": None,
+                          "retroalimentacion": None}])
+    assert srv.mis_entregas(ALUMNO)[0].estado == "tardia"
+    assert cur.sql_de_negocio()[0][1] == (7,)
+
+
+def test_mis_asistencias_del_alumno_del_token():
+    srv, cur = servicio([{"materia": "Datos", "fecha": AHORA.date(), "estado": "presente",
+                          "porcentaje_materia": Decimal("100.0")}])
+    assert srv.mis_asistencias(ALUMNO)[0].porcentaje_materia == 100.0
+    assert cur.sql_de_negocio()[0][1] == (7,)

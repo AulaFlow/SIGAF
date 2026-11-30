@@ -4,14 +4,17 @@ from ..datos.postgres import BaseDeDatos
 from ..dominio.excepciones import NoEncontradoError
 from ..dominio.personas import Alumno
 from ..esquemas.alumno import (
+    EntregaDelAlumno,
     MateriaBoleta,
     MisDatos,
     Pendiente,
     SituacionAcademica,
     TareaDelAlumno,
 )
+from ..esquemas.asistencias import AsistenciaDelAlumno
 from ..esquemas.entregas import EntregaNueva, EntregaRegistrada
 from ..repositorios.alumno import RepositorioAlumno
+from ..repositorios.asistencias import RepositorioAsistencias
 from ..repositorios.entregas import RepositorioEntregas
 
 
@@ -46,6 +49,16 @@ class ServicioAlumno:
             # Mismo mensaje si no existe o si no es suya: no revela tareas ajenas.
             raise NoEncontradoError("La tarea no existe o no es de tus grupos")
         return TareaDelAlumno(**fila)
+
+    def mis_entregas(self, alumno: Alumno) -> list[EntregaDelAlumno]:
+        with self._bd.transaccion(alumno) as cur:
+            filas = RepositorioAlumno(cur).mis_entregas(alumno.alumno_id)
+        return [EntregaDelAlumno(**f) for f in filas]
+
+    def mis_asistencias(self, alumno: Alumno) -> list[AsistenciaDelAlumno]:
+        with self._bd.transaccion(alumno) as cur:
+            filas = RepositorioAsistencias(cur).del_alumno(alumno.alumno_id)
+        return [AsistenciaDelAlumno(**f) for f in filas]
 
     def situacion(self, alumno: Alumno) -> SituacionAcademica:
         with self._bd.transaccion(alumno) as cur:

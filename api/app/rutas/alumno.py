@@ -8,12 +8,14 @@ from fastapi import APIRouter, Depends, status
 
 from ..dominio.personas import Alumno, Rol
 from ..esquemas.alumno import (
+    EntregaDelAlumno,
     MateriaBoleta,
     MisDatos,
     Pendiente,
     SituacionAcademica,
     TareaDelAlumno,
 )
+from ..esquemas.asistencias import AsistenciaDelAlumno
 from ..esquemas.entregas import EntregaNueva, EntregaRegistrada
 from ..esquemas.estadisticas import ActividadDelAlumno
 from ..esquemas.inscripciones import InscripcionCreada, InscripcionNueva
@@ -50,6 +52,18 @@ def pendientes(alumno: AlumnoActual, servicio: Alumnos) -> list[Pendiente]:
 def tarea(tarea_id: IdRuta, alumno: AlumnoActual, servicio: Alumnos) -> TareaDelAlumno:
     """Descripción completa de la tarea y, si ya la entregó, su entrega y calificación."""
     return servicio.tarea(alumno, tarea_id)
+
+
+@router.get("/entregas", response_model=list[EntregaDelAlumno], summary="Mis entregas")
+def mis_entregas(alumno: AlumnoActual, servicio: Alumnos) -> list[EntregaDelAlumno]:
+    """Tareas que ya entregué, con su estado y calificación (de la más reciente)."""
+    return servicio.mis_entregas(alumno)
+
+
+@router.get("/asistencias", response_model=list[AsistenciaDelAlumno], summary="Mis asistencias")
+def mis_asistencias(alumno: AlumnoActual, servicio: Alumnos) -> list[AsistenciaDelAlumno]:
+    """Cada día registrado por materia y el porcentaje de asistencia de esa materia."""
+    return servicio.mis_asistencias(alumno)
 
 
 @router.get("/situacion", response_model=SituacionAcademica, summary="Mi situación académica",

@@ -36,6 +36,19 @@ SQL_TAREA = """
     WHERE t.tarea_id = %s
 """
 
+# Tareas que el alumno ya entregó (en sus inscripciones), de la más reciente a la más vieja.
+SQL_MIS_ENTREGAS = """
+    SELECT e.entrega_id, t.tarea_id, t.titulo, m.nombre AS materia, e.entregada_en, e.estado,
+           e.archivo_ruta, e.archivo_tipo, e.calificacion, e.retroalimentacion
+    FROM entrega e
+    JOIN inscripcion i ON i.inscripcion_id = e.inscripcion_id
+    JOIN tarea t       ON t.tarea_id = e.tarea_id
+    JOIN grupo g       ON g.grupo_id = t.grupo_id
+    JOIN materia m     ON m.materia_id = g.materia_id
+    WHERE i.alumno_id = %s
+    ORDER BY e.entregada_en DESC
+"""
+
 SQL_SITUACION = """
     SELECT materias_aprobadas, materias_reprobadas, creditos_aprobados, promedio_general
     FROM v_situacion_academica
@@ -63,6 +76,10 @@ class RepositorioAlumno:
     def tarea(self, alumno_id: int, tarea_id: int) -> dict | None:
         self._cur.execute(SQL_TAREA, (alumno_id, tarea_id))
         return self._cur.fetchone()
+
+    def mis_entregas(self, alumno_id: int) -> list[dict]:
+        self._cur.execute(SQL_MIS_ENTREGAS, (alumno_id,))
+        return self._cur.fetchall()
 
     def situacion(self, alumno_id: int) -> dict | None:
         self._cur.execute(SQL_SITUACION, (alumno_id,))
