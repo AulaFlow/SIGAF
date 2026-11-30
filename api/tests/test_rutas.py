@@ -16,9 +16,15 @@ from fastapi.testclient import TestClient
 from app.dependencias import obtener_estadisticas
 from app.dominio.excepciones import NoEncontradoError
 from app.dominio.personas import Administrador, Alumno, Persona, Profesor
-from app.esquemas.alumno import MateriaBoleta, MisDatos, Pendiente, SituacionAcademica
+from app.esquemas.alumno import (
+    MateriaBoleta,
+    MisDatos,
+    Pendiente,
+    SituacionAcademica,
+    TareaDelAlumno,
+)
 from app.esquemas.calificaciones import CalificacionRegistrada
-from app.esquemas.entregas import EntregaCalificada, EntregaRegistrada
+from app.esquemas.entregas import EntregaCalificada, EntregaDeTarea, EntregaRegistrada
 from app.esquemas.estadisticas import (
     ActividadDelAlumno,
     Distribucion,
@@ -29,7 +35,7 @@ from app.esquemas.estadisticas import (
 )
 from app.esquemas.inscripciones import InscripcionCreada
 from app.esquemas.profesor import AlumnoDelGrupo, GrupoDelProfesor
-from app.esquemas.tareas import Tarea
+from app.esquemas.tareas import Tarea, TareaDelGrupo
 from app.main import crear_app
 from app.rutas.servicios import servicio_alumno, servicio_inscripciones, servicio_profesor
 from app.seguridad import requiere_rol, usuario_actual
@@ -82,11 +88,12 @@ def e() -> Entorno:
 RUTAS_ALUMNO = [("get", "/alumno/datos"), ("get", "/alumno/boleta"),
                 ("get", "/alumno/pendientes"), ("get", "/alumno/situacion"),
                 ("post", "/alumno/tareas/5/entregas"), ("post", "/alumno/inscripciones"),
-                ("get", "/alumno/actividad")]
+                ("get", "/alumno/actividad"), ("get", "/alumno/tareas/5")]
 RUTAS_PROFESOR = [("get", "/profesor/grupos"), ("get", "/profesor/grupos/4/alumnos"),
                   ("post", "/profesor/grupos/4/tareas"),
                   ("put", "/profesor/entregas/9/calificacion"),
-                  ("post", "/profesor/calificaciones"), ("get", "/profesor/grupos/4/resumen")]
+                  ("post", "/profesor/calificaciones"), ("get", "/profesor/grupos/4/resumen"),
+                  ("get", "/profesor/grupos/4/tareas"), ("get", "/profesor/tareas/5/entregas")]
 RUTAS_ESTADISTICAS = [("get", "/estadisticas/distribucion?periodo=2026-AGO-DIC"),
                       ("get", "/estadisticas/promedio-por-materia?periodo=2026-AGO-DIC"),
                       ("get", "/estadisticas/entregas-por-centro?periodo=2026-AGO-DIC")]
@@ -187,6 +194,16 @@ def test_id_invalido_en_la_url_responde_422(e, tarea_id):
     assert r.status_code == 422
 
 
+def test_una_de_mis_tareas(e):
+    e.alumnos.tarea.return_value = TareaDelAlumno(
+        tarea_id=5, titulo="Práctica", descripcion="Leer el cap. 3", materia="Bases",
+        fecha_limite=AHORA, margen_tardia_horas=48, cierre_entrega=AHORA, entrega_id=None,
+        entregada_en=None, estado=None, calificacion=None, retroalimentacion=None)
+    r = e.como(ALUMNO).get("/alumno/tareas/5")
+    assert r.status_code == 200 and r.json()["descripcion"] == "Leer el cap. 3"
+    e.alumnos.tarea.assert_called_once_with(ALUMNO, 5)
+
+
 def test_inscribirme(e):
     e.inscripciones.inscribir.return_value = InscripcionCreada(
         inscripcion_id=99, alumno_id=7, grupo_id=4)
@@ -246,6 +263,32 @@ def test_crear_tarea(e):
     assert r.status_code == 201 and r.json()["tarea_id"] == 5
     persona, grupo_id, datos = e.profesores.crear_tarea.call_args.args
     assert (persona, grupo_id, datos.titulo) == (PROFESOR, 4, "Práctica")
+
+
+def test_tareas_de_grupo(e):
+    e.profesores.tareas_de_grupo.return_value = [TareaDelGrupo(
+        tarea_id=5, grupo_id=4, titulo="Práctica", descripcion="Leer el cap. 3",
+        fecha_limite=AHORA, margen_tardia_horas=48, cierre_entrega=AHORA, entregas=20,
+        sin_calificar=3)]
+    r = e.como(PROFESOR).get("/profesor/grupos/4/tareas")
+    assert r.status_code == 200 and r.json()[0]["sin_calificar"] == 3
+    e.profesores.tareas_de_grupo.assert_called_once_with(PROFESOR, 4)
+
+
+def test_entregas_de_tarea(e):
+    e.profesores.entregas_de_tarea.return_value = [EntregaDeTarea(
+        entrega_id=9, alumno_id=7, nombre="Ana", apellidos="Luna", entregada_en=AHORA,
+        estado="tardia", archivo_ruta="entregas/7/t5.pdf", archivo_tipo="application/pdf",
+        calificacion=None, retroalimentacion=None)]
+    r = e.como(PROFESOR).get("/profesor/tareas/5/entregas")
+    assert r.status_code == 200
+    assert r.json()[0]["entrega_id"] == 9 and r.json()[0]["estado"] == "tardia"
+    e.profesores.entregas_de_tarea.assert_called_once_with(PROFESOR, 5)
+
+
+def test_entregas_de_tarea_ajena_es_404(e):
+    e.profesores.entregas_de_tarea.side_effect = NoEncontradoError("La tarea no existe")
+    assert e.como(PROFESOR).get("/profesor/tareas/5/entregas").status_code == 404
 
 
 def test_crear_tarea_exige_zona_horaria(e):
@@ -334,13 +377,13 @@ def test_entregas_por_centro(e):
 
 # ---------------------------------------------------------------- OpenAPI (para Kevin)
 
-def test_openapi_documenta_las_16_rutas_con_tag_resumen_y_bearer(e):
+def test_openapi_documenta_las_19_rutas_con_tag_resumen_y_bearer(e):
     esquema = e.app.openapi()
     operaciones = [(ruta, op) for ruta, metodos in esquema["paths"].items()
                    if ruta not in ("/health", "/auth/login")    # sin token: #11
                    and not ruta.startswith("/admin")                # admin: #7
                    for op in metodos.values()]
-    assert len(operaciones) == 16
+    assert len(operaciones) == 19
     for ruta, op in operaciones:
         assert op["tags"] and op["summary"], ruta
         assert op["security"] == [{"HTTPBearer": []}], ruta
