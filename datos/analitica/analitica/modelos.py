@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import asdict, dataclass, fields
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any, ClassVar, Self
 
 
@@ -27,7 +27,7 @@ class Documento(ABC):
     def a_documento(self) -> dict[str, Any]:
         doc = asdict(self)
         doc["_id"] = self.id
-        doc["actualizado_en"] = datetime.now(timezone.utc)
+        doc["actualizado_en"] = datetime.now(UTC)
         return doc
 
     @classmethod

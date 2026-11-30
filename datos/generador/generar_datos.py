@@ -30,7 +30,7 @@ import sys
 import time
 from collections import defaultdict
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 
 import psycopg
 from faker import Faker
@@ -63,8 +63,6 @@ TABLAS = [
     "alumno_datos_personales", "alumno", "materia", "periodo", "carrera", "directorio_fragmento",
     "centro_academico", "usuario", "rol",
 ]
-
-UTC = timezone.utc
 
 
 class GeneradorError(Exception):
