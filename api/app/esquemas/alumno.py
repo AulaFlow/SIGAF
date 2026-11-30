@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, time
 from typing import Literal
 
 from .base import Salida
@@ -70,3 +70,47 @@ class EntregaDelAlumno(Salida):
     archivo_tipo: str | None
     calificacion: float | None
     retroalimentacion: str | None
+
+
+class ProfesorDeMateria(Salida):
+    profesor_id: int
+    nombre: str
+    apellidos: str
+    correo: str
+
+
+class Horario(Salida):
+    dia_semana: int          # 1 = lunes ... 7 = domingo
+    hora_inicio: time
+    hora_fin: time
+    aula: str | None
+
+
+class MateriaInscrita(Salida):
+    """Una materia en la que el alumno está inscrito, con su profe y su horario."""
+
+    inscripcion_id: int
+    grupo_id: int
+    grupo: str
+    materia_clave: str
+    materia: str
+    periodo: str
+    profesor: ProfesorDeMateria
+    horario: list[Horario]
+
+
+class MateriaEnComun(Salida):
+    materia: str
+    grupo: str
+
+
+class PerfilDeProfesor(Salida):
+    """Perfil que ve el alumno. Sin foto todavía: la app muestra las iniciales."""
+
+    profesor_id: int
+    nombre: str
+    apellidos: str
+    correo: str
+    centro: str
+    tiene_foto: bool = False
+    materias_en_comun: list[MateriaEnComun]

@@ -19,8 +19,12 @@ from app.dominio.personas import Administrador, Alumno, Persona, Profesor
 from app.esquemas.alumno import (
     EntregaDelAlumno,
     MateriaBoleta,
+    MateriaEnComun,
+    MateriaInscrita,
     MisDatos,
     Pendiente,
+    PerfilDeProfesor,
+    ProfesorDeMateria,
     SituacionAcademica,
     TareaDelAlumno,
 )
@@ -91,7 +95,8 @@ RUTAS_ALUMNO = [("get", "/alumno/datos"), ("get", "/alumno/boleta"),
                 ("get", "/alumno/pendientes"), ("get", "/alumno/situacion"),
                 ("post", "/alumno/tareas/5/entregas"), ("post", "/alumno/inscripciones"),
                 ("get", "/alumno/actividad"), ("get", "/alumno/tareas/5"),
-                ("get", "/alumno/entregas"), ("get", "/alumno/asistencias")]
+                ("get", "/alumno/entregas"), ("get", "/alumno/asistencias"),
+                ("get", "/alumno/materias"), ("get", "/alumno/profesores/3")]
 RUTAS_PROFESOR = [("get", "/profesor/grupos"), ("get", "/profesor/grupos/4/alumnos"),
                   ("post", "/profesor/grupos/4/tareas"),
                   ("put", "/profesor/entregas/9/calificacion"),
@@ -225,6 +230,33 @@ def test_mis_asistencias(e):
     r = e.como(ALUMNO).get("/alumno/asistencias")
     assert r.status_code == 200 and r.json()[0]["estado"] == "retardo"
     e.alumnos.mis_asistencias.assert_called_once_with(ALUMNO)
+
+
+def test_mis_materias(e):
+    e.alumnos.mis_materias.return_value = [MateriaInscrita(
+        inscripcion_id=1, grupo_id=4, grupo="7A", materia_clave="ISC-701", materia="Datos",
+        periodo="2026-AGO-DIC",
+        profesor=ProfesorDeMateria(profesor_id=3, nombre="Laura", apellidos="Méndez",
+                                   correo="profe1@sigaf.test"),
+        horario=[])]
+    r = e.como(ALUMNO).get("/alumno/materias")
+    assert r.status_code == 200 and r.json()[0]["profesor"]["correo"] == "profe1@sigaf.test"
+    e.alumnos.mis_materias.assert_called_once_with(ALUMNO)
+
+
+def test_perfil_de_profesor(e):
+    e.alumnos.perfil_de_profesor.return_value = PerfilDeProfesor(
+        profesor_id=3, nombre="Laura", apellidos="Méndez", correo="profe1@sigaf.test",
+        centro="Centro de Ciencias Básicas",
+        materias_en_comun=[MateriaEnComun(materia="Datos", grupo="7A")])
+    r = e.como(ALUMNO).get("/alumno/profesores/3")
+    assert r.status_code == 200 and r.json()["tiene_foto"] is False
+    e.alumnos.perfil_de_profesor.assert_called_once_with(ALUMNO, 3)
+
+
+def test_perfil_de_profesor_ajeno_es_404(e):
+    e.alumnos.perfil_de_profesor.side_effect = NoEncontradoError("No te da clases")
+    assert e.como(ALUMNO).get("/alumno/profesores/3").status_code == 404
 
 
 def test_inscribirme(e):
@@ -437,13 +469,13 @@ def test_entregas_por_centro(e):
 
 # ---------------------------------------------------------------- OpenAPI (para Kevin)
 
-def test_openapi_documenta_las_23_rutas_con_tag_resumen_y_bearer(e):
+def test_openapi_documenta_las_25_rutas_con_tag_resumen_y_bearer(e):
     esquema = e.app.openapi()
     operaciones = [(ruta, op) for ruta, metodos in esquema["paths"].items()
                    if ruta not in ("/health", "/auth/login")    # sin token: #11
                    and not ruta.startswith("/admin")                # admin: #7
                    for op in metodos.values()]
-    assert len(operaciones) == 23
+    assert len(operaciones) == 25
     for ruta, op in operaciones:
         assert op["tags"] and op["summary"], ruta
         assert op["security"] == [{"HTTPBearer": []}], ruta

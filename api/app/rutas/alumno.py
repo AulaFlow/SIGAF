@@ -10,8 +10,10 @@ from ..dominio.personas import Alumno, Rol
 from ..esquemas.alumno import (
     EntregaDelAlumno,
     MateriaBoleta,
+    MateriaInscrita,
     MisDatos,
     Pendiente,
+    PerfilDeProfesor,
     SituacionAcademica,
     TareaDelAlumno,
 )
@@ -64,6 +66,21 @@ def mis_entregas(alumno: AlumnoActual, servicio: Alumnos) -> list[EntregaDelAlum
 def mis_asistencias(alumno: AlumnoActual, servicio: Alumnos) -> list[AsistenciaDelAlumno]:
     """Cada día registrado por materia y el porcentaje de asistencia de esa materia."""
     return servicio.mis_asistencias(alumno)
+
+
+@router.get("/materias", response_model=list[MateriaInscrita], summary="Mis materias")
+def mis_materias(alumno: AlumnoActual, servicio: Alumnos) -> list[MateriaInscrita]:
+    """Materias inscritas del alumno, con el profe que la imparte y su horario."""
+    return servicio.mis_materias(alumno)
+
+
+@router.get("/profesores/{profesor_id}", response_model=PerfilDeProfesor,
+            summary="Perfil de uno de mis profes", responses=errores(NO_ENCONTRADO))
+def perfil_de_profesor(profesor_id: IdRuta, alumno: AlumnoActual,
+                       servicio: Alumnos) -> PerfilDeProfesor:
+    """Nombre, correo, centro y las materias que llevo con él. Solo de profes que me dan
+    clase (404 si no). tiene_foto es false por ahora: la app muestra sus iniciales."""
+    return servicio.perfil_de_profesor(alumno, profesor_id)
 
 
 @router.get("/situacion", response_model=SituacionAcademica, summary="Mi situación académica",

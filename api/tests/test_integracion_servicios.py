@@ -218,3 +218,13 @@ def test_asistencias_y_mis_entregas_sin_dejar_rastro(bd_real, profesor_y_grupo):
             mias = RepositorioAlumno(cur).mis_entregas(alumno_id)
             assert mias[0]["entrega_id"] == entrega["entrega_id"]
             raise Revertir
+
+
+def test_mis_materias_y_perfil_del_profe(bd_real, alumno):
+    srv = ServicioAlumno(bd_real)
+    materias = srv.mis_materias(alumno)
+    assert materias and all(m.profesor.correo for m in materias)
+    perfil = srv.perfil_de_profesor(alumno, materias[0].profesor.profesor_id)
+    assert perfil.materias_en_comun and perfil.correo == materias[0].profesor.correo
+    with pytest.raises(NoEncontradoError):
+        srv.perfil_de_profesor(alumno, 9_000_000_000)
