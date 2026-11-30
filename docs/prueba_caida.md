@@ -39,7 +39,7 @@ bash patroni/prueba_caida.sh      # fragmento A
 bash patroni/prueba_caida.sh b    # fragmento B
 ```
 
-Tablero de HAProxy: http://localhost:7000 (verde = ese nodo atiende ese puerto).
+Tablero de HAProxy: http://localhost:7070, solo desde la misma computadora (verde = ese nodo atiende ese puerto). Antes estaba en el 7000 abierto a toda la red.
 
 ## Resultado (24 nov 2026, en una máquina)
 
