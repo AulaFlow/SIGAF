@@ -76,3 +76,54 @@ pytest     # ETL y gráficas con MongoDB en memoria (mongomock)
 # además, ETL real desde PostgreSQL (tarda ~1 min por mongomock)
 SIGAF_DSN_ETL_PRUEBAS="postgresql://sigaf_etl_svc@localhost:5432/postgres" PGPASSWORD=... pytest
 ```
+
+## Extras de ingeniería de datos
+
+### 1. Validación con pandera (`analitica/validacion.py`)
+
+Antes de escribir en MongoDB, el ETL arma un DataFrame por colección con lo que leyó del
+fragmento y lo valida contra un `DataFrameSchema`:
+
+| Colección | Reglas |
+|---|---|
+| `resumen_grupo` | tipos; `grupo_id` único; `promedio` 0–10 o nulo; porcentajes 0–100 o nulos; `alumnos` ≥ 0 |
+| `actividad_alumno` | tipos; (`alumno_id`, `periodo`) único; conteos ≥ 0 sin nulos |
+| `historico_calificaciones` | tipos; `calificacion_id` único; `valor` de 0 a 10 sin nulos; `tipo` ∈ parcial1/2/3, final |
+
+Todas: `periodo` con formato `2026-AGO-DIC`, textos no vacíos, sin columnas de más (`strict`).
+Se valida con `lazy=True` (junta todos los errores). Si algo falla, el ETL se detiene con
+`ValidacionETLError`, **no escribe nada de ese fragmento** y el CLI imprime el reporte y sale con 1 (ejemplo):
+
+```
+Error: Validación de datos FALLÓ en el fragmento B: 1 problema(s). No se escribió nada de este fragmento en MongoDB.
+  historico_calificaciones (15300 filas):
+    - valor: fuera de rango [in_range(0, 10)] -> 1 fila(s); ejemplos: 10.5 (calificacion_id=1000000042)
+```
+
+### 2. DuckDB leyendo PostgreSQL (`analitica/columnar.py`, `analitica/comparar.py`)
+
+`AnaliticaDuckDB.desde_postgres(dsn)` hace `ATTACH '<dsn>' AS pg (TYPE postgres, READ_ONLY)` y consulta
+`pg.sigaf.*` con SQL de DuckDB (asistencia y entregas por materia, distribución de calificaciones).
+Usa la cuenta de solo lectura del ETL; la contraseña llega por `PGPASSWORD`. La primera vez descarga
+la extensión `postgres` de DuckDB (necesita internet una vez; queda en `~/.duckdb/extensions`).
+
+```bash
+export SIGAF_DSN="postgresql://sigaf_etl_svc@localhost:5432/postgres" PGPASSWORD=...
+python -m analitica.comparar --repeticiones 5
+```
+
+Mide (mediana de N corridas) DuckDB + ATTACH contra pandas (leer con psycopg + merge/groupby),
+separa lectura y cálculo, corre DuckDB sobre los mismos DataFrames y revisa que los dos motores
+den los mismos resultados (sale con 2 si no).
+
+### 3. Tablero en Streamlit (`tablero_app.py`, datos en `analitica/tablero.py`)
+
+```bash
+export SIGAF_MONGO_URI="mongodb://sigaf:<SIGAF_PASS_MONGO>@localhost:27017/?authSource=admin"
+streamlit run tablero_app.py
+```
+
+Solo lee las colecciones que llena el ETL: asistencia por materia (`resumen_grupo`, ponderada por
+alumnos), entregas tardías por centro (`actividad_alumno` no guarda materia) y distribución de
+calificaciones (`historico_calificaciones`), con filtros de periodo y tipo de calificación.
+Las pruebas usan mongomock y `streamlit.testing.v1.AppTest`.
