@@ -95,7 +95,10 @@ services:
       - "5433:5433"
       - "5434:5434"
       - "5435:5435"
-      - "7000:7000"
+      # Tablero de HAProxy: solo desde esta computadora y en el 7070. En 0.0.0.0:7000
+      # cualquiera en la red veía qué nodo es primario, sin contraseña (hallazgo de
+      # nmap); además en macOS el 7000 lo ocupa AirPlay. Desde otra máquina: túnel SSH.
+      - "127.0.0.1:7070:7000"
     volumes:
       - ./patroni/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
     depends_on: [pg-a1, pg-a2, pg-b1, pg-b2]
