@@ -128,3 +128,22 @@ def test_flujo_completo_login_y_luego_boleta():
     # Quedó en la bitácora; la IP "testclient" no es IP: se guarda NULL.
     assert [p for sql, p in cur.ejecutadas if "bitacora_acceso" in sql] == [
         (10, True, "ok", None)]
+
+
+def test_correo_invalido_responde_422_sin_repetir_la_contrasena(cliente_y_servicio):
+    cliente, servicio = cliente_y_servicio
+    r = cliente.post("/auth/login", json={"correo": "no-es-correo", "contrasena": "Secreta-XYZ"})
+    assert r.status_code == 422
+    assert r.json()["error"] == "dato_invalido"
+    assert [c["campo"] for c in r.json()["campos"]] == ["correo"]
+    assert "Secreta-XYZ" not in r.text
+    servicio.iniciar_sesion.assert_not_called()
+
+
+def test_openapi_documenta_el_422_del_proyecto():
+    esquema = _app().openapi()
+    respuesta = esquema["paths"]["/auth/login"]["post"]["responses"]["422"]
+    ref = respuesta["content"]["application/json"]["schema"]["$ref"]
+    assert ref.endswith("/ErrorDeValidacion")
+    assert {"error", "mensaje", "campos"} <= set(esquema["components"]["schemas"]
+                                                 ["ErrorDeValidacion"]["properties"])
