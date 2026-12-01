@@ -86,3 +86,36 @@ la regla `/32` de `pg_hba` no filtra ahí; ver el hallazgo en D18.
 
 Si cambia una IP de la VPN: actualizar los `.env`, borrar `pg-b3.crt` del volumen
 de la Mac y repetir desde el paso 2.
+
+### Uso diario de `docker-compose.vpn.yml`
+
+`docker-compose.vpn.yml` no es un compose completo: es una capa que Docker
+**combina** con `docker-compose.yml` (lo que repite, lo reemplaza o lo suma).
+Agrega las IPs de la VPN, los puertos publicados solo en Tailscale, `pg-a3`/`pg-b3`
+y `haproxy.vpn.cfg`. Por eso nunca se usa solo.
+
+**Configurar una vez** (Mac y Fedora): en `db/.env` quitar el `#` de las tres
+líneas del final de `.env.example` (`SIGAF_IP_MAC`, `SIGAF_IP_FEDORA`,
+`COMPOSE_FILE`) y poner las IPs de `tailscale ip -4`.
+
+| Para… | En la Mac | En la Fedora |
+|---|---|---|
+| Levantar | `tailscale status` (VPN arriba) y `docker compose up -d --build` | `tailscale status` y `docker compose --profile remoto up -d --build pg-a3 pg-b3` |
+| Revisar que sí usa la VPN | `docker compose config --no-interpolate --services` muestra `pg-a3` y `pg-b3` (sin `--no-interpolate` no salen, porque son del perfil `remoto`) | igual |
+| Ver el clúster | `docker compose exec pg-a1 patronictl list` (3 miembros por fragmento) | `docker compose logs -f pg-a3` |
+| Prueba de caída | `bash patroni/prueba_caida.sh` (toma `COMPOSE_FILE` del `.env`) | — |
+| Apagar | `docker compose down` (**nunca** `-v`: borra la CA y los datos) | `docker compose --profile remoto down` |
+
+Sin `COMPOSE_FILE` en el `.env`, hay que escribir los dos archivos cada vez:
+`docker compose -f docker-compose.yml -f docker-compose.vpn.yml up -d`.
+
+**Problemas comunes**
+
+- `falta en .env (IP de la Mac en la VPN)`: el `.env` tiene `COMPOSE_FILE` pero no las IPs.
+- `cannot assign requested address` al levantar: Tailscale está apagado o cambió la IP;
+  `tailscale up` y revisar `tailscale ip -4` contra el `.env`.
+- `pg-a3`/`pg-b3` no aparecen en `patronictl list`: en la Mac falta `COMPOSE_FILE` (los
+  nodos se recrearon sin la capa de la VPN) o la ACL de Tailscale no deja pasar 2379/6432-6435.
+- **Volver a la base sin VPN** (por ejemplo, si Tailscale falla en la demo): comentar
+  `COMPOSE_FILE` en `db/.env` y `docker compose up -d`. Los nodos de la Mac se recrean sin
+  anunciarse por la VPN; Fedora queda fuera hasta volver a activarla.
