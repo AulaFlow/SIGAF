@@ -60,7 +60,7 @@ de cambiar de primario por un corte de red de unos segundos.
 ## Pendiente para las 4 laptops
 
 - Un nodo por laptop: pg-a1 y pg-b1 en dos laptops, pg-a2 y pg-b2 en otras dos,
-  una de ellas remota por la VPN (10.8.0.0/24, ya contemplada en `pg_hba`).
+  una de ellas remota por la VPN (hoy: réplicas pg-a3 y pg-b3 en Fedora, D18).
 - etcd con 3 miembros (uno solo es punto único de falla).
 - Llenar `directorio_fragmento` con `haproxy:5432` (A) y `haproxy:5434` (B) para
   el enrutador de la API (issue #6).
