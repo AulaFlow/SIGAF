@@ -54,8 +54,9 @@ def _armar_preguntas(filas: list[dict], enviado: bool,
         p.opciones.append(OpcionVisible(
             opcion_id=f["opcion_id"], texto=f["texto"],
             es_correcta=f["es_correcta"] if enviado else None))
-    if enviado:
-        for pid, p in preguntas.items():
+    for pid, p in preguntas.items():
+        p.varias_correctas = len(correctas.get(pid, set())) > 1
+        if enviado:
             p.acertada = set(p.elegidas) == correctas.get(pid, set())
     return list(preguntas.values())
 
