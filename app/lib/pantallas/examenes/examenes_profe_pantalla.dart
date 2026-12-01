@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../repositorios/examenes_repositorio.dart';
 import '../../servicios/sesion.dart';
 import '../../widgets/estado.dart';
+import '../mensajes/conversaciones_pantalla.dart';
 import 'comun_examenes.dart';
 import 'crear_examen_pantalla.dart';
 import 'resultados_examen_pantalla.dart';
@@ -52,6 +53,15 @@ class _ExamenesProfeState extends State<ExamenesProfePantalla> {
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.white,
         actions: [
+          IconButton(
+            tooltip: 'Mensajes',
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => const ConversacionesPantalla(conScaffold: true),
+              ),
+            ),
+            icon: const Icon(Icons.forum_rounded),
+          ),
           IconButton(
             tooltip: 'Cerrar sesión',
             onPressed: salir,

@@ -11,6 +11,9 @@ import 'repositorios/alumno_repo_falso.dart';
 import 'repositorios/examenes_repositorio.dart';
 import 'repositorios/examenes_repo_api.dart';
 import 'repositorios/examenes_repo_falso.dart';
+import 'repositorios/mensajes_repositorio.dart';
+import 'repositorios/mensajes_repo_api.dart';
+import 'repositorios/mensajes_repo_falso.dart';
 import 'pantallas/login_pantalla.dart';
 import 'pantallas/inicio_pantalla.dart';
 import 'pantallas/examenes/examenes_profe_pantalla.dart';
@@ -29,6 +32,11 @@ void main() {
         ),
         Provider<ExamenesRepositorio>(
           create: (_) => demo ? ExamenesRepoFalso() : ExamenesRepoApi(api),
+        ),
+        Provider<MensajesRepositorio>(
+          create: (c) => demo
+              ? MensajesRepoFalso(() => c.read<Sesion>().rol ?? 'alumno')
+              : MensajesRepoApi(api),
         ),
       ],
       child: const SigafApp(),
