@@ -32,6 +32,7 @@ redactar (Lineamientos 5.1 a 5.3); queda en `docs/bitacora_ia.md`.
 | 2026-11-26 | #11 | El token JWT **no se revisa contra la base** en cada petición (sin estado) y dura 60 minutos (`SIGAF_JWT_MINUTOS`, 5 a 1440). | Ninguna petición tiene que ir a la base solo para saber quién es la persona. | Si un administrador desactiva una cuenta, su token sigue sirviendo hasta que venza (máximo la vida del token). | Salvador |
 | 2026-11-26 | #11 | El correo del login se pasa **a minúsculas** antes de buscarlo, y se busca por igualdad exacta. | El generador, `pruebas.sql` y la limpieza guardan siempre minúsculas (verificado); la igualdad exacta usa el índice UNIQUE de `usuario.correo`. | La base **no** obliga minúsculas (no se agregó un CHECK, a propósito): una carga futura debe guardarlas así o esa cuenta no podrá entrar. | Salvador |
 | 2026-11-26 | #11 | Todos los fallos de login responden lo mismo (401 "Correo o contraseña incorrectos") y gastan el mismo trabajo de bcrypt; el motivo real solo va a la bitácora. | Que no se pueda saber qué correos existen, ni por el mensaje ni por el tiempo de respuesta. | Para depurar un login fallido hay que consultar `bitacora_acceso` (solo la lee `sigaf_admin`). | Salvador |
+| 2026-12-01 | D14 | La API sale a la red **solo por HTTPS** en el puerto 8443: un HAProxy aparte hace el TLS con un certificado firmado por la **CA de SIGAF**, y la app de Android/Windows trae `ca.crt` adentro y confía solo en esa CA (más las del sistema). | No hay dominio público para Let's Encrypt; la CA ya existe (#6); Android 7+ no confía en CA instaladas por el usuario y el `network_security_config` no aplica al cliente HTTP de Dart. | Si se borran los volúmenes (`down -v`) cambia la CA y hay que recompilar la app; la web necesita `ca.crt` instalado en la PC donde se abre; HTTPS termina en el HAProxy (el tramo a `api:8000` va en claro dentro de Docker). | Salvador (borrador) |
 
 ## Detalle (contexto, alternativas y justificación)
 
@@ -99,3 +100,8 @@ redactar (Lineamientos 5.1 a 5.3); queda en `docs/bitacora_ia.md`.
 ### D15. Repositorio público
 - **Alternativas:** privado (GitHub Free no permite proteger `main` en privados de una organización).
 - **Justificación (borrador):** queríamos que nadie pudiera subir a `main` sin PR y revisión; como todos los datos son sintéticos, que sea público no expone nada real.
+
+### D14 (segunda parte). HTTPS de la API
+- **Alternativas:** Let's Encrypt (necesita dominio y puerto 80 públicos); túnel tipo Cloudflare/ngrok (certificado público, pero la demo dependería de internet y de un tercero); certificado autofirmado sin CA (habría que aceptar "cualquier certificado" en la app, que es justo lo que HTTPS debe evitar); TLS directo en uvicorn (la API tendría la llave del certificado y habría que reconstruir su imagen para cambiarlo).
+- **Justificación (borrador, Salvador):** ver `docs/https_api.md`. Usamos la CA que ya firmaba los certificados de PostgreSQL; la app confía en esa CA y no en un certificado en particular, así que si cambia la IP solo se vuelve a firmar el certificado y la app no se recompila. El HAProxy es otro contenedor, separado del de la base, para que un error en uno no tumbe al otro.
+
