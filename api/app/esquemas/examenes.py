@@ -130,6 +130,9 @@ class PreguntaVisible(Salida):
     enunciado: str
     puntos: float
     opciones: list[OpcionVisible]
+    # Para que la app muestre casillas (varias) o una sola opción. Dice si hay más de
+    # una correcta, pero no cuáles ni cuántas.
+    varias_correctas: bool = False
     elegidas: list[int] = []           # opcion_id que marcó (solo después de enviar)
     acertada: bool | None = None       # marcó exactamente las correctas (después de enviar)
 
