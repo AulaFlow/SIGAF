@@ -75,6 +75,25 @@ Lo que muestra: la réplica remota no salva las escrituras cuando cae un nodo de
 la Mac (por diseño: `nosync`); sí sobrevive al failover y queda como copia
 fuera de la Mac. Evidencia (con IPs de la tailnet) fuera del repo.
 
+## Partición de la VPN (30 nov 2026, Mac + Fedora, #27)
+
+`db/patroni/prueba_particion_vpn.sh` (modo `mac` en la Mac, modo `fedora` en la
+Fedora). Complementa `prueba_particion.sh`, que parte la red dentro de la Mac:
+aquí se corta la VPN entera con `tailscale down` en la Fedora durante 90 s.
+
+| Qué | Resultado |
+|---|---|
+| Réplicas remotas durante el corte | pg-a3 y pg-b3 siguieron en recuperación (solo lectura) en las 9 revisiones: nunca hubo dos primarios (`nofailover`) |
+| La Mac durante el corte | A y B siguieron con su primario y su réplica síncrona; pg-a3 y pg-b3 desaparecieron de `patronictl list` |
+| Escrituras en la Mac | Se escribió en el primario de A sin esperar a la réplica remota (`nosync`) |
+| API | 3 de 3 logins respondieron 200 durante el corte |
+| Vuelta | pg-a3 y pg-b3 regresaron a `streaming` solas, 95 s después de `tailscale up` (unos 27 s fueron de Tailscale reconectando) |
+| Pérdida de datos | Ninguna: la fila escrita en la Mac durante el corte llegó a pg-a3 |
+
+Lo que muestra: si se corta la VPN, la Mac sigue atendiendo sin cambios y la
+Fedora no intenta quedarse con el primario; al volver, se pone al día sola.
+Evidencia (con IPs de la tailnet) fuera del repo.
+
 ## Pendiente para las 4 laptops
 
 - Un nodo por laptop: pg-a1 y pg-b1 en dos laptops, pg-a2 y pg-b2 en otras dos,

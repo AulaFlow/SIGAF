@@ -61,7 +61,7 @@ las usa solo en los puertos de réplica (5433 y 5435).
 
 | Dónde | Qué publica (solo en la IP de la VPN) |
 |---|---|
-| Mac | etcd `2379` (TLS mutuo); pg-a1 `6432`, pg-a2 `6433`, pg-b1 `6434`, pg-b2 `6435` |
+| Mac | etcd `2379` (TLS mutuo); pg-a1 `6432`, pg-a2 `6433`, pg-b1 `6434`, pg-b2 `6435`; HAProxy `5432-5435` (D19) |
 | Fedora | pg-a3 `5432` + REST `8008`; pg-b3 `5433` + REST `8009` |
 
 1. En los dos `db/.env`: `SIGAF_IP_MAC` y `SIGAF_IP_FEDORA` (IPs de Tailscale) y

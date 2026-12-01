@@ -14,7 +14,10 @@
 #   - etcd: publicado solo en la IP de la Mac en la VPN (ya tiene TLS mutuo).
 #   - Certificados: llevan la IP de la VPN en el SAN (verify-full por IP).
 #   - pg-a3 y pg-b3: réplicas en Fedora, nofailover + nosync.
-#   - HAProxy: haproxy.vpn.cfg, con pg-a3/pg-b3 en los puertos de réplica.
+#   - HAProxy: haproxy.vpn.cfg, con pg-a3/pg-b3 en los puertos de réplica, y
+#     5432-5435 también en la IP de la Mac en la VPN (issue #43, D19). Hoy la ACL
+#     de Tailscale no deja pasar a nadie a esos puertos; si la VPN está caída al
+#     arrancar, HAProxy no levanta.
 #   - pg_hba: replicación por la VPN solo desde la IP de Fedora (/32).
 
 x-vpn-mac: &vpn-mac
@@ -94,6 +97,8 @@ services:
 
   haproxy:
     environment: { <<: *vpn-mac }
+    ports:
+      - "${SIGAF_IP_MAC:?falta en .env}:5432-5435:5432-5435"
     volumes:
       - ./patroni/haproxy.vpn.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
 
