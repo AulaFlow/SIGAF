@@ -72,5 +72,8 @@ las usa solo en los puertos de réplica (5433 y 5435).
 5. `docker compose exec pg-a1 patronictl list`: 3 miembros por fragmento, el remoto
    con `nofailover` y como réplica.
 
+En la Mac, PostgreSQL ve todo con origen `192.168.77.1` (Docker Desktop), así que
+la regla `/32` de `pg_hba` no filtra ahí; ver el hallazgo en D18.
+
 Si cambia una IP de la VPN: actualizar los `.env`, borrar `pg-b3.crt` del volumen
 de la Mac y repetir desde el paso 2.
