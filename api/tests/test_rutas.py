@@ -331,7 +331,8 @@ def test_pasar_lista(e):
     {"fecha": "2026-11-25", "registros": [{"alumno_id": 7, "estado": "presente"},
                                           {"alumno_id": 7, "estado": "falta"}]},
     {"registros": [{"alumno_id": 7, "estado": "presente"}]},
-], ids=["vacia", "estado-invalido", "alumno-repetido", "sin-fecha"])
+    {"fecha": "2999-01-01", "registros": [{"alumno_id": 7, "estado": "presente"}]},
+], ids=["vacia", "estado-invalido", "alumno-repetido", "sin-fecha", "fecha-futura"])
 def test_lista_invalida_es_422_sin_llamar_al_servicio(e, cuerpo):
     r = e.como(PROFESOR).put("/profesor/grupos/4/asistencias", json=cuerpo)
     assert r.status_code == 422

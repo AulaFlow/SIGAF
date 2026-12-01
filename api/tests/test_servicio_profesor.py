@@ -5,7 +5,7 @@ import pytest
 
 from app.dominio.excepciones import NoEncontradoError
 from app.dominio.personas import Profesor
-from app.esquemas.asistencias import ListaDeAsistencia
+from app.esquemas.asistencias import ListaDeAsistencia, hoy_escolar
 from app.esquemas.calificaciones import CalificacionNueva
 from app.esquemas.entregas import CalificacionDeEntrega
 from app.esquemas.tareas import TareaNueva
@@ -138,7 +138,8 @@ def test_entregas_de_tarea_ajena():
     assert len(cur.sql_de_negocio()) == 1
 
 
-LISTA = ListaDeAsistencia(fecha=LIMITE.date(), registros=[
+HOY = hoy_escolar()
+LISTA = ListaDeAsistencia(fecha=HOY, registros=[
     {"alumno_id": 7, "estado": "presente"}, {"alumno_id": 8, "estado": "retardo"}])
 
 
@@ -146,7 +147,7 @@ def test_pasar_lista_en_grupo_propio():
     srv, cur = servicio({"?column?": 1}, {"asistencia_id": 1}, {"asistencia_id": 2})
     r = srv.pasar_lista(PROFE, 4, LISTA)
     assert r.registradas == 2
-    assert cur.sql_de_negocio()[1][1] == (LIMITE.date(), "presente", 4, 7)
+    assert cur.sql_de_negocio()[1][1] == (HOY, "presente", 4, 7)
 
 
 def test_pasar_lista_en_grupo_ajeno():
