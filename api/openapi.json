@@ -2211,6 +2211,424 @@
         }
       }
     },
+    "/mensajes/conversaciones": {
+      "get": {
+        "tags": [
+          "mensajes"
+        ],
+        "summary": "Mis conversaciones",
+        "description": "El chat de cada grupo donde estoy activo o que doy (aunque nadie haya escrito:\nconversacion_id null) y mis directos, con el último mensaje y los no leídos.",
+        "operationId": "conversaciones_mensajes_conversaciones_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Conversacion"
+                  },
+                  "type": "array",
+                  "title": "Response Conversaciones Mensajes Conversaciones Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin token o token inválido (inicia sesión en /auth/login)"
+          },
+          "403": {
+            "description": "Tu rol no tiene permiso para esta operación"
+          },
+          "422": {
+            "description": "Datos con formato inválido (campos marcados en 'campos')",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDeValidacion"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/mensajes/grupos/{grupo_id}": {
+      "post": {
+        "tags": [
+          "mensajes"
+        ],
+        "summary": "Abrir el chat de un grupo",
+        "description": "Lo crea la primera vez; después regresa siempre el mismo (único por grupo).",
+        "operationId": "abrir_grupo_mensajes_grupos__grupo_id__post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "grupo_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "exclusiveMinimum": 0,
+              "title": "Grupo Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Conversacion"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin token o token inválido (inicia sesión en /auth/login)"
+          },
+          "403": {
+            "description": "Tu rol no tiene permiso para esta operación"
+          },
+          "422": {
+            "description": "Datos con formato inválido (campos marcados en 'campos')",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDeValidacion"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo (no se revela cuál de los dos)"
+          }
+        }
+      }
+    },
+    "/mensajes/directas/profesores/{profesor_id}": {
+      "post": {
+        "tags": [
+          "mensajes"
+        ],
+        "summary": "Abrir el directo con un profesor",
+        "description": "Solo con un profesor de un grupo donde estoy activo. Mi id sale del token.",
+        "operationId": "directa_con_profesor_mensajes_directas_profesores__profesor_id__post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "profesor_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "exclusiveMinimum": 0,
+              "title": "Profesor Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Conversacion"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin token o token inválido (inicia sesión en /auth/login)"
+          },
+          "403": {
+            "description": "Tu rol no tiene permiso para esta operación"
+          },
+          "422": {
+            "description": "Datos con formato inválido (campos marcados en 'campos')",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDeValidacion"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo (no se revela cuál de los dos)"
+          }
+        }
+      }
+    },
+    "/mensajes/directas/alumnos/{alumno_id}": {
+      "post": {
+        "tags": [
+          "mensajes"
+        ],
+        "summary": "Abrir el directo con un alumno",
+        "description": "Solo con un alumno activo en alguno de mis grupos. Mi id sale del token.",
+        "operationId": "directa_con_alumno_mensajes_directas_alumnos__alumno_id__post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "alumno_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "exclusiveMinimum": 0,
+              "title": "Alumno Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Conversacion"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin token o token inválido (inicia sesión en /auth/login)"
+          },
+          "403": {
+            "description": "Tu rol no tiene permiso para esta operación"
+          },
+          "422": {
+            "description": "Datos con formato inválido (campos marcados en 'campos')",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDeValidacion"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo (no se revela cuál de los dos)"
+          }
+        }
+      }
+    },
+    "/mensajes/conversaciones/{conversacion_id}/mensajes": {
+      "get": {
+        "tags": [
+          "mensajes"
+        ],
+        "summary": "Mensajes de una conversación",
+        "description": "Los más recientes (hasta 100), del más viejo al más nuevo. Con ?despues_de=<id>\nsolo los que llegaron después de ese mensaje (la app lo consulta cada 5 s).",
+        "operationId": "mensajes_mensajes_conversaciones__conversacion_id__mensajes_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "conversacion_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "exclusiveMinimum": 0,
+              "title": "Conversacion Id"
+            }
+          },
+          {
+            "name": "despues_de",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 0,
+              "default": 0,
+              "title": "Despues De"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MensajeVisible"
+                  },
+                  "title": "Response Mensajes Mensajes Conversaciones  Conversacion Id  Mensajes Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin token o token inválido (inicia sesión en /auth/login)"
+          },
+          "403": {
+            "description": "Tu rol no tiene permiso para esta operación"
+          },
+          "422": {
+            "description": "Datos con formato inválido (campos marcados en 'campos')",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDeValidacion"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo (no se revela cuál de los dos)"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "mensajes"
+        ],
+        "summary": "Enviar un mensaje",
+        "description": "De 1 a 4000 caracteres. La hora la pone la base.",
+        "operationId": "enviar_mensajes_conversaciones__conversacion_id__mensajes_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "conversacion_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "exclusiveMinimum": 0,
+              "title": "Conversacion Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MensajeNuevo"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MensajeVisible"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin token o token inválido (inicia sesión en /auth/login)"
+          },
+          "403": {
+            "description": "Tu rol no tiene permiso para esta operación"
+          },
+          "422": {
+            "description": "Datos con formato inválido (campos marcados en 'campos')",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDeValidacion"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo (no se revela cuál de los dos)"
+          }
+        }
+      }
+    },
+    "/mensajes/conversaciones/{conversacion_id}/leido": {
+      "post": {
+        "tags": [
+          "mensajes"
+        ],
+        "summary": "Marcar como leída",
+        "description": "Pone en cero los no leídos de esta conversación para mí.",
+        "operationId": "marcar_leido_mensajes_conversaciones__conversacion_id__leido_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "conversacion_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "exclusiveMinimum": 0,
+              "title": "Conversacion Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Sin token o token inválido (inicia sesión en /auth/login)"
+          },
+          "403": {
+            "description": "Tu rol no tiene permiso para esta operación"
+          },
+          "422": {
+            "description": "Datos con formato inválido (campos marcados en 'campos')",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDeValidacion"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo (no se revela cuál de los dos)"
+          }
+        }
+      }
+    },
     "/admin/inscripciones": {
       "post": {
         "tags": [
@@ -2711,6 +3129,102 @@
           "motivo"
         ],
         "title": "CampoInvalido"
+      },
+      "Conversacion": {
+        "properties": {
+          "conversacion_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conversacion Id"
+          },
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "grupo",
+              "directa"
+            ],
+            "title": "Tipo"
+          },
+          "grupo_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grupo Id"
+          },
+          "alumno_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alumno Id"
+          },
+          "profesor_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profesor Id"
+          },
+          "titulo": {
+            "type": "string",
+            "title": "Titulo"
+          },
+          "ultimo_mensaje": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ultimo Mensaje"
+          },
+          "ultimo_enviado_en": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ultimo Enviado En"
+          },
+          "no_leidos": {
+            "type": "integer",
+            "title": "No Leidos",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "conversacion_id",
+          "tipo",
+          "titulo"
+        ],
+        "title": "Conversacion",
+        "description": "Una conversación que puedo abrir. En la lista, los chats de mis grupos salen\naunque nadie haya escrito: entonces conversacion_id es None y se abren con\nPOST /mensajes/grupos/{grupo_id}."
       },
       "DatosDeAlumno": {
         "properties": {
@@ -3993,6 +4507,61 @@
         "title": "MateriaInscrita",
         "description": "Una materia en la que el alumno está inscrito, con su profe y su horario."
       },
+      "MensajeNuevo": {
+        "properties": {
+          "cuerpo": {
+            "type": "string",
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Cuerpo"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "cuerpo"
+        ],
+        "title": "MensajeNuevo"
+      },
+      "MensajeVisible": {
+        "properties": {
+          "mensaje_id": {
+            "type": "integer",
+            "title": "Mensaje Id"
+          },
+          "cuerpo": {
+            "type": "string",
+            "title": "Cuerpo"
+          },
+          "enviado_en": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Enviado En"
+          },
+          "es_mio": {
+            "type": "boolean",
+            "title": "Es Mio"
+          },
+          "de_profesor": {
+            "type": "boolean",
+            "title": "De Profesor"
+          },
+          "autor": {
+            "type": "string",
+            "title": "Autor"
+          }
+        },
+        "type": "object",
+        "required": [
+          "mensaje_id",
+          "cuerpo",
+          "enviado_en",
+          "es_mio",
+          "de_profesor",
+          "autor"
+        ],
+        "title": "MensajeVisible"
+      },
       "MisDatos": {
         "properties": {
           "alumno_id": {
@@ -4218,6 +4787,11 @@
             },
             "type": "array",
             "title": "Opciones"
+          },
+          "varias_correctas": {
+            "type": "boolean",
+            "title": "Varias Correctas",
+            "default": false
           },
           "elegidas": {
             "items": {

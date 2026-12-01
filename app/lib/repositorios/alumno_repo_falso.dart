@@ -45,12 +45,56 @@ class AlumnoRepoFalso implements AlumnoRepositorio {
   ]);
   @override
   Future<Resultado> pendientes() async => Resultado(List.of(tareas));
+  final entregadas = <Map<String, dynamic>>[
+    {
+      'entrega_id': 1,
+      'tarea_id': 50,
+      'titulo': 'Diagrama entidad-relación',
+      'materia': 'Bases de datos distribuidas',
+      'entregada_en': '2026-11-20T18:30:00Z',
+      'estado': 'a_tiempo',
+      'archivo_ruta': 'entregas/50/diagrama_er.pdf',
+      'archivo_tipo': 'application/pdf',
+      'calificacion': 9.5,
+      'retroalimentacion': 'Muy bien, revisa la cardinalidad de inscripción.',
+    },
+    {
+      'entrega_id': 2,
+      'tarea_id': 51,
+      'titulo': 'Práctica de widgets',
+      'materia': 'Programación móvil',
+      'entregada_en': '2026-11-25T23:10:00Z',
+      'estado': 'tardia',
+      'archivo_ruta': 'entregas/51/practica.zip',
+      'archivo_tipo': 'application/zip',
+      'calificacion': null,
+      'retroalimentacion': null,
+    },
+  ];
+  @override
+  Future<Resultado> entregas() async => Resultado(List.of(entregadas));
   @override
   Future<Map<String, dynamic>> entregar(
     String id,
     Map<String, dynamic> archivo,
   ) async {
+    final tarea = tareas.firstWhere(
+      (t) => t['tarea_id'].toString() == id,
+      orElse: () => {'titulo': 'Tarea $id', 'materia': ''},
+    );
     tareas.removeWhere((t) => t['tarea_id'].toString() == id);
-    return {'entrega_id': 1, 'estado': 'simulada'};
+    entregadas.insert(0, {
+      'entrega_id': entregadas.length + 1,
+      'tarea_id': int.tryParse(id) ?? 0,
+      'titulo': tarea['titulo'],
+      'materia': tarea['materia'],
+      'entregada_en': DateTime.now().toUtc().toIso8601String(),
+      'estado': 'a_tiempo',
+      'archivo_ruta': archivo['archivo_ruta'],
+      'archivo_tipo': archivo['archivo_tipo'],
+      'calificacion': null,
+      'retroalimentacion': null,
+    });
+    return {'entrega_id': entregadas.length, 'estado': 'a_tiempo'};
   }
 }

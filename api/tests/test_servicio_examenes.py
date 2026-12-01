@@ -241,6 +241,15 @@ def test_detalle_enviado_muestra_correctas_y_si_acerto(elegidas, acertada):
     assert (pregunta.elegidas, pregunta.acertada) == (elegidas, acertada)
 
 
+def test_detalle_abierto_avisa_si_hay_varias_correctas_sin_decir_cuales():
+    una = [opcion(2000, "Vista", True, pregunta_id=200),
+           opcion(2001, "Tabla", False, pregunta_id=200)]
+    srv, _ = servicio(fila_examen(), PREGUNTAS + una)
+    varias, sola = srv.detalle(ALUMNO, 1).preguntas
+    assert (varias.varias_correctas, sola.varias_correctas) == (True, False)
+    assert all(o.es_correcta is None for o in varias.opciones + sola.opciones)
+
+
 def test_detalle_enviado_sin_responder_una_pregunta():
     srv, _ = servicio(fila_examen(intento_id=50, enviado=True, puntaje=Decimal(0)),
                       PREGUNTAS, [])

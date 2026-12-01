@@ -1,6 +1,6 @@
 #!/bin/bash
 # Patroni lo corre UNA vez, en el primer nodo que crea el fragmento.
-# Carga el esquema y la seguridad de Ricardo (orden: 01 02 03 05 06 07 08 09 10 11)
+# Carga el esquema y la seguridad de Ricardo (orden: 01 02 03 05 06 07 08 09 10 11 12)
 # y el usuario de respaldos (issue #26).
 # synchronous_commit=local: al crear el fragmento todavía no hay réplica y,
 # con CP estricto, cualquier escritura se quedaría esperando.
@@ -20,6 +20,7 @@ correr -f /sigaf-sql/08_permisos_admin.sql
 correr -f /sigaf-sql/09_bitacora_acceso.sql
 correr -f /sigaf-sql/10_examenes.sql
 correr -f /sigaf-sql/11_asistencia_sin_fecha_futura.sql
+correr -f /sigaf-sql/12_mensajeria.sql
 # Usuario de solo lectura para respaldos (issue #26)
 correr -v pass_respaldo="$SIGAF_PASS_RESPALDO" -f /sigaf-sql/respaldos/crear_usuario.sql
 echo "[sigaf] esquema y seguridad cargados en $(hostname)"
