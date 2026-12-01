@@ -65,6 +65,9 @@ bootstrap:
         hot_standby: "on"
         max_wal_senders: 5
         max_replication_slots: 5
+        # Commit en dos fases (2PC) de la API para las tablas replicadas (#62).
+        # Patroni lo guarda en etcd: igual en primario y réplicas.
+        max_prepared_transactions: 10
   initdb:
     - encoding: UTF8
     - data-checksums

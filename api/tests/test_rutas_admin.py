@@ -105,14 +105,27 @@ def test_alumno_inexistente_es_404_con_formato(e):
     assert r.json() == {"error": "no_encontrado", "mensaje": "El alumno no existe"}
 
 
-def test_openapi_documenta_las_2_rutas_de_admin_igual_que_las_demas(e):
+RUTAS_ADMIN = {
+    "/admin/inscripciones", "/admin/alumnos/{alumno_id}/datos",
+    # CRUD de M09 (#62)
+    "/admin/carreras", "/admin/periodos", "/admin/materias",
+    "/admin/alumnos", "/admin/alumnos/{alumno_id}",
+    "/admin/profesores", "/admin/profesores/{profesor_id}",
+    "/admin/grupos", "/admin/grupos/{grupo_id}", "/admin/grupos/{grupo_id}/horarios",
+}
+
+
+def test_openapi_documenta_las_rutas_de_admin_igual_que_las_demas(e):
     rutas = {r: m for r, m in e.app.openapi()["paths"].items() if r.startswith("/admin")}
-    assert set(rutas) == {"/admin/inscripciones", "/admin/alumnos/{alumno_id}/datos"}
+    assert set(rutas) == RUTAS_ADMIN
     for ruta, metodos in rutas.items():
-        for op in metodos.values():
+        for metodo, op in metodos.items():
             assert op["tags"] == ["administrador"] and op["summary"], ruta
             assert op["security"] == [{"HTTPBearer": []}], ruta
-            assert {"401", "403", "404"} <= set(op["responses"]), ruta
+            assert {"401", "403"} <= set(op["responses"]), ruta
+            # 404 donde hay un id en la URL o algo que buscar al escribir
+            if "{" in ruta or metodo != "get":
+                assert "404" in op["responses"], (metodo, ruta)
 
 
 def test_la_fabrica_arma_el_servicio_con_la_base():
