@@ -70,6 +70,7 @@ El servicio `respaldos` del compose arranca con todo lo demás:
 - Se conecta con **TLS `verify-full`**: revisa que el certificado del nodo lo firmó la CA del proyecto y que es de ese nodo.
 - Usuario **`sigaf_respaldo`**: solo `pg_read_all_data` y `default_transaction_read_only = on`. No puede escribir, crear ni replicar. Solo puede entrar desde la red de Docker/LAN y con TLS.
 - Archivos en el volumen `respaldos`: `sigaf_a_AAAAMMDD_HHMMSS.dump` + su `.sha256` + la firma `.sha256.sig`, con permisos 600. Guarda los últimos 7 de cada fragmento. Bitácora en `/respaldos/respaldos.log`.
+- Si un nodo no contesta, la bitácora guarda el motivo que da `psql` (por ejemplo, `password authentication failed for user "sigaf_respaldo"` cuando la contraseña de la base ya no es la de `db/.env`). Para verlo: `docker compose logs respaldos --tail 20`.
 - **Firma (requisito 5 de Seguridad):** el `.sha256` se firma con una llave privada Ed25519 que el compose monta como secreto (`/run/secrets/firma_respaldos`). Ver la sección 4.
 
 ```bash
