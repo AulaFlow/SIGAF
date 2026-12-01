@@ -19,3 +19,9 @@ class AlumnoDelGrupo(Salida):
     alumno_id: int
     nombre: str
     apellidos: str
+    inscripcion_id: int             # el que usa POST /profesor/calificaciones
+    # Lo ya capturado (None: falta). Cada una se registra una sola vez (409 si se repite).
+    parcial1: float | None = None
+    parcial2: float | None = None
+    parcial3: float | None = None
+    final: float | None = None
