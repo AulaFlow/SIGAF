@@ -90,7 +90,12 @@ def test_directa_unica_solo_con_grupo_en_comun(bd_real, pareja):
     "VALUES ('grupo', %(grupo)s, %(alumno)s, %(profesor)s)",
 ], ids=["directa-sin-pareja", "directa-sin-profe", "grupo-con-pareja"])
 def test_la_base_exige_la_pareja_solo_en_las_directas(bd_real, pareja, sql):
-    with pytest.raises(psycopg.errors.CheckViolation):
+    # El error se atrapa dentro de la transacción: si sale de ella, la API lo traduce a
+    # DatoInvalidoError (422) y ya no se ve que fue el CHECK de la base.
+    with pytest.raises(Revertir):
         with bd_real.transaccion() as cur:
-            cur.execute(sql, {"alumno": pareja["alumno_id"], "profesor": pareja["profesor_id"],
-                              "grupo": pareja["grupo_id"]})
+            with pytest.raises(psycopg.errors.CheckViolation):
+                cur.execute(sql, {"alumno": pareja["alumno_id"],
+                                  "profesor": pareja["profesor_id"],
+                                  "grupo": pareja["grupo_id"]})
+            raise Revertir
