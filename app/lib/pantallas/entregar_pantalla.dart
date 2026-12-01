@@ -1,10 +1,9 @@
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
 import '../config.dart';
-import '../servicios/camara.dart';
+import '../servicios/archivos.dart';
 import '../repositorios/alumno_repositorio.dart';
 
 class EntregarPantalla extends StatefulWidget {
@@ -17,10 +16,9 @@ class EntregarPantalla extends StatefulWidget {
 }
 
 class _EntregaState extends State<EntregarPantalla> {
-  final cam = Camara();
+  final archivos = Archivos();
 
-  XFile? foto;
-  Uint8List? imagen;
+  ArchivoElegido? archivo;
 
   bool ocupado = false;
   bool enviando = false;
@@ -56,33 +54,15 @@ class _EntregaState extends State<EntregarPantalla> {
     setState(() => ocupado = true);
 
     try {
-      final archivo = await cam.elegir(camara: usarCamara);
+      final elegido = usarCamara
+          ? await archivos.foto()
+          : await archivos.elegir();
 
-      if (archivo == null || !mounted) return;
+      if (elegido == null || !mounted) return;
 
-      final bytes = await archivo.readAsBytes();
+      setState(() => archivo = elegido);
 
-      final esPng =
-          bytes.length > 4 &&
-          bytes[0] == 137 &&
-          bytes[1] == 80 &&
-          bytes[2] == 78 &&
-          bytes[3] == 71;
-
-      final esJpg = bytes.length > 2 && bytes[0] == 255 && bytes[1] == 216;
-
-      if (!esPng && !esJpg) {
-        throw Exception('Selecciona una imagen JPG o PNG.');
-      }
-
-      if (!mounted) return;
-
-      setState(() {
-        foto = archivo;
-        imagen = bytes;
-      });
-
-      aviso('Imagen seleccionada correctamente.');
+      aviso('Archivo seleccionado correctamente.');
     } catch (e) {
       aviso('$e', error: true);
     } finally {
@@ -92,17 +72,14 @@ class _EntregaState extends State<EntregarPantalla> {
     }
   }
 
-  void eliminarFoto() {
+  void quitarArchivo() {
     if (ocupado) return;
 
-    setState(() {
-      foto = null;
-      imagen = null;
-    });
+    setState(() => archivo = null);
   }
 
   String tamanoArchivo() {
-    final bytes = imagen?.length ?? 0;
+    final bytes = archivo?.tamano ?? 0;
 
     if (bytes < 1024) {
       return '$bytes B';
@@ -143,7 +120,7 @@ class _EntregaState extends State<EntregarPantalla> {
   }
 
   Future<void> confirmarEntrega() async {
-    if (foto == null || ocupado) return;
+    if (archivo == null || ocupado) return;
 
     final confirmar = await showDialog<bool>(
       context: context,
@@ -190,7 +167,7 @@ class _EntregaState extends State<EntregarPantalla> {
   }
 
   Future<void> entregar() async {
-    if (foto == null || ocupado) return;
+    if (archivo == null || ocupado) return;
 
     final repo = context.read<AlumnoRepositorio>();
 
@@ -202,7 +179,7 @@ class _EntregaState extends State<EntregarPantalla> {
     try {
       final id = widget.tarea['tarea_id'].toString();
 
-      final meta = await cam.guardar(id, foto!);
+      final meta = await archivos.guardar('entregas', id, archivo!);
 
       final resultado = await repo.entregar(id, meta);
 
@@ -483,7 +460,8 @@ class _EntregaState extends State<EntregarPantalla> {
   }
 
   Widget espacioImagen() {
-    if (imagen == null) {
+    final elegido = archivo;
+    if (elegido == null) {
       return Material(
         color: const Color(0xFFF8FAFC),
         borderRadius: BorderRadius.circular(20),
@@ -506,7 +484,7 @@ class _EntregaState extends State<EntregarPantalla> {
                     borderRadius: BorderRadius.circular(24),
                   ),
                   child: const Icon(
-                    Icons.add_photo_alternate_outlined,
+                    Icons.upload_file_rounded,
                     color: azul,
                     size: 54,
                   ),
@@ -515,7 +493,7 @@ class _EntregaState extends State<EntregarPantalla> {
                 const SizedBox(height: 20),
 
                 const Text(
-                  'Agrega una fotografía',
+                  'Agrega tu archivo',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     color: oscuro,
@@ -527,8 +505,8 @@ class _EntregaState extends State<EntregarPantalla> {
                 const SizedBox(height: 8),
 
                 const Text(
-                  'Selecciona una imagen como evidencia '
-                  'de tu actividad.',
+                  'Selecciona el archivo de tu actividad '
+                  '(PDF, Word, imagen, etc.).',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: gris, fontSize: 14, height: 1.5),
                 ),
@@ -545,7 +523,7 @@ class _EntregaState extends State<EntregarPantalla> {
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: const Text(
-                    'Formatos permitidos: JPG y PNG',
+                    'Cualquier formato, hasta 50 MB',
                     style: TextStyle(
                       color: azul,
                       fontSize: 12,
@@ -570,17 +548,18 @@ class _EntregaState extends State<EntregarPantalla> {
         borderRadius: BorderRadius.circular(20),
         child: Column(
           children: [
-            Container(
-              width: double.infinity,
-              height: 310,
-              color: const Color(0xFFE2E8F0),
-              child: Image.memory(
-                imagen!,
-                fit: BoxFit.contain,
-                errorBuilder: (_, _, _) =>
-                    const Center(child: Text('No se pudo mostrar la imagen')),
+            if (elegido.esImagen)
+              Container(
+                width: double.infinity,
+                height: 310,
+                color: const Color(0xFFE2E8F0),
+                child: Image.memory(
+                  elegido.bytes,
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, _, _) =>
+                      const Center(child: Text('No se pudo mostrar la imagen')),
+                ),
               ),
-            ),
 
             Padding(
               padding: const EdgeInsets.all(16),
@@ -606,7 +585,7 @@ class _EntregaState extends State<EntregarPantalla> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          foto?.name ?? 'Imagen',
+                          elegido.nombre,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
@@ -619,7 +598,7 @@ class _EntregaState extends State<EntregarPantalla> {
                         const SizedBox(height: 5),
 
                         Text(
-                          '${tamanoArchivo()} · Imagen seleccionada',
+                          '${tamanoArchivo()} · Archivo seleccionado',
                           style: const TextStyle(color: verde, fontSize: 12),
                         ),
                       ],
@@ -627,8 +606,8 @@ class _EntregaState extends State<EntregarPantalla> {
                   ),
 
                   IconButton(
-                    tooltip: 'Eliminar imagen',
-                    onPressed: ocupado ? null : eliminarFoto,
+                    tooltip: 'Quitar archivo',
+                    onPressed: ocupado ? null : quitarArchivo,
                     icon: const Icon(Icons.delete_outline_rounded, color: rojo),
                   ),
                 ],
@@ -715,9 +694,9 @@ class _EntregaState extends State<EntregarPantalla> {
           ),
 
           botonSeleccion(
-            titulo: foto == null ? 'Elegir imagen' : 'Cambiar imagen',
+            titulo: archivo == null ? 'Elegir archivo' : 'Cambiar archivo',
             descripcion: 'Seleccionar desde tus archivos',
-            icono: Icons.photo_library_rounded,
+            icono: Icons.attach_file_rounded,
             color: cian,
             colorFondo: const Color(0xFFECFEFF),
             accion: ocupado ? null : () => elegir(false),
@@ -759,7 +738,7 @@ class _EntregaState extends State<EntregarPantalla> {
 
           Expanded(
             child: Text(
-              'La fotografía se guarda en tu dispositivo. '
+              'El archivo se guarda en tu dispositivo. '
               'SIGAF registra los datos del archivo como '
               'evidencia de la actividad.',
               style: TextStyle(
@@ -775,7 +754,7 @@ class _EntregaState extends State<EntregarPantalla> {
   }
 
   Widget botonEntrega() {
-    final habilitado = foto != null && !ocupado;
+    final habilitado = archivo != null && !ocupado;
 
     return Container(
       height: 56,
@@ -871,7 +850,7 @@ class _EntregaState extends State<EntregarPantalla> {
 
                       tituloSeccion(
                         'Evidencia de la actividad',
-                        'Adjunta una fotografía para registrar '
+                        'Adjunta un archivo para registrar '
                             'la entrega de tu trabajo.',
                       ),
 
@@ -917,11 +896,11 @@ class _EntregaState extends State<EntregarPantalla> {
 
                       botonEntrega(),
 
-                      if (foto == null) ...[
+                      if (archivo == null) ...[
                         const SizedBox(height: 10),
 
                         const Text(
-                          'Selecciona una fotografía para continuar.',
+                          'Selecciona un archivo para continuar.',
                           textAlign: TextAlign.center,
                           style: TextStyle(color: gris, fontSize: 12),
                         ),

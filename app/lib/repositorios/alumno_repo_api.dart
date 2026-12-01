@@ -37,6 +37,8 @@ class AlumnoRepoApi implements AlumnoRepositorio {
   @override
   Future<Resultado> pendientes() => cargar('pendientes', 'tarea_id');
   @override
+  Future<Resultado> entregas() => cargar('entregas', 'entrega_id');
+  @override
   Future<Map<String, dynamic>> entregar(
     String id,
     Map<String, dynamic> archivo,
