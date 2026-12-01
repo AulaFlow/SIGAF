@@ -95,7 +95,10 @@ services:
       - "5433:5433"
       - "5434:5434"
       - "5435:5435"
-      - "7000:7000"
+      # Tablero de HAProxy: solo desde esta computadora y en el 7070. En 0.0.0.0:7000
+      # cualquiera en la red veía qué nodo es primario, sin contraseña (hallazgo de
+      # nmap); además en macOS el 7000 lo ocupa AirPlay. Desde otra máquina: túnel SSH.
+      - "127.0.0.1:7070:7000"
     volumes:
       - ./patroni/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
     depends_on: [pg-a1, pg-a2, pg-b1, pg-b2]
@@ -134,6 +137,9 @@ services:
       - ./respaldos:/scripts:ro
       - certs:/certs:ro
       - respaldos:/respaldos
+    # Llave privada que firma cada respaldo (requisito 5). Queda en
+    # /run/secrets/firma_respaldos; no va en variables ni en el repo.
+    secrets: [firma_respaldos]
     depends_on: [pg-a1, pg-a2, pg-b1, pg-b2]
 
   # API (issue #28). Entra como sigaf_api_svc a A (haproxy:5432) y, con el
@@ -175,6 +181,12 @@ networks:
     ipam:
       config:
         - subnet: 192.168.77.0/24
+
+# La llave privada vive FUERA del repo; crea el par con
+# respaldos/generar_llave_firma.sh y pon su ruta en db/.env.
+secrets:
+  firma_respaldos:
+    file: ${SIGAF_LLAVE_FIRMA_RESPALDOS:?falta en .env (ver respaldos/generar_llave_firma.sh)}
 
 volumes:
   certs:
