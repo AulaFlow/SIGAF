@@ -67,6 +67,10 @@ las usa solo en los puertos de réplica (5433 y 5435).
 1. En los dos `db/.env`: `SIGAF_IP_MAC` y `SIGAF_IP_FEDORA` (IPs de Tailscale) y
    `COMPOSE_FILE=docker-compose.yml:docker-compose.vpn.yml`, para que todos los
    `docker compose` (también `prueba_caida.sh`) usen los dos archivos.
+   **Sin esa línea, un `docker compose up -d` en la Mac recrea los nodos solo con
+   la base**: dejan de anunciarse por la VPN, etcd deja de publicarse y la réplica
+   de Fedora se desconecta. Revisa con
+   `docker compose config --no-interpolate --services`: deben salir `pg-a3` y `pg-b3`.
 2. En la Mac, `docker compose up -d --build`: como falta `pg-b3.crt`, el servicio
    `certificados` regenera los certificados con la IP de la VPN en el SAN (la CA
    se conserva) y crea los de etcd, pg-a3 y pg-b3.
