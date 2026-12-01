@@ -611,13 +611,13 @@ def test_calificar_examen_fuera_de_escala_es_422(e):
 
 # ---------------------------------------------------------------- OpenAPI (para Kevin)
 
-def test_openapi_documenta_las_33_rutas_con_tag_resumen_y_bearer(e):
+def test_openapi_documenta_las_40_rutas_con_tag_resumen_y_bearer(e):
     esquema = e.app.openapi()
     operaciones = [(ruta, op) for ruta, metodos in esquema["paths"].items()
                    if ruta not in ("/health", "/auth/login")    # sin token: #11
                    and not ruta.startswith("/admin")                # admin: #7
                    for op in metodos.values()]
-    assert len(operaciones) == 33
+    assert len(operaciones) == 40
     for ruta, op in operaciones:
         assert op["tags"] and op["summary"], ruta
         assert op["security"] == [{"HTTPBearer": []}], ruta
