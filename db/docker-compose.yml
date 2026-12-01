@@ -7,6 +7,7 @@
 #   mongo .......... base de análisis (issue #8); la llena el ETL de datos/analitica
 #   respaldos ...... pg_dump de A y B cada 24 h, desde la réplica y con TLS (issue #26)
 #   api ............ FastAPI en http://localhost:8000, entra a A y B por HAProxy con TLS (#28)
+#   https .......... HTTPS de la API en el 8443 (D14): https://localhost:8443
 #
 # Uso:  cd db && docker compose up -d --build
 #       docker compose exec pg-a1 patronictl list      (quién es primario)
@@ -14,6 +15,7 @@
 #       bash monitoreo/estado.sh                        (monitoreo, issue #26)
 #       docker compose exec respaldos respaldar.sh una  (respaldo ahora mismo)
 #       curl http://localhost:8000/health                (la API, issue #28)
+#       curl --cacert ca.crt https://localhost:8443/health  (HTTPS, ver docs/https_api.md)
 #
 # Nodo remoto por la VPN (Mac + Fedora, issue #27, D18): docker-compose.vpn.yml.
 # Este archivo levanta solo, sin VPN ni variables extra.
@@ -41,6 +43,8 @@ services:
   # también llevan la IP de la VPN y se crean los de pg-a3 y pg-b3 (D18).
   # Además copia SOLO ca.crt (público) al volumen ca-publica (issue #28): así
   # la API puede verificar a los nodos sin tener montados ca.key ni las llaves.
+  # HTTPS (D14): en cada arranque firma, con la misma CA, el certificado de la
+  # API para los nombres de SIGAF_API_NOMBRES (solo si cambiaron o va a vencer).
   certificados:
     build: ./patroni
     image: sigaf-patroni:16
@@ -60,10 +64,16 @@ services:
           fi
         fi
         install -m 644 /out/certs/ca.crt /out/ca-publica/ca.crt
+        sed 's/\r$$//' /infra-https/generar_certificado_api.sh > /out/generar_certificado_api.sh
+        bash /out/generar_certificado_api.sh /out/certs /out/certs-api
+    environment:
+      SIGAF_API_NOMBRES: ${SIGAF_API_NOMBRES:-localhost,127.0.0.1,10.0.2.2}
     volumes:
       - ../infra/postgres:/infra:ro
+      - ../infra/https:/infra-https:ro
       - certs:/out/certs
       - ca-publica:/out/ca-publica
+      - certs-api:/out/certs-api
 
   # etcd con TLS mutuo (D18): solo entra quien trae un certificado de la CA de
   # SIGAF. Sin puertos aquí; docker-compose.vpn.yml lo publica en la IP de la
@@ -171,7 +181,10 @@ services:
   # directorio_fragmento, a B (haproxy:5434). TLS obligatorio con verify-ca:
   # los certificados dicen pg-a1/pg-b1..., no "haproxy", por eso no verify-full
   # (decisión de alex, igual que el ETL). Solo monta ca-publica (nunca ca.key).
-  # Puerto solo en 127.0.0.1 mientras no haya HTTPS (va con Seguridad).
+  # El 8000 (HTTP) se queda solo en 127.0.0.1: desde la red se entra únicamente
+  # por HTTPS, al servicio "https" (D14). FORWARDED_ALLOW_IPS: uvicorn solo le
+  # cree el X-Forwarded-For a ese HAProxy, así la bitácora de accesos guarda la
+  # IP real del cliente y nadie más puede inventarla.
   api:
     build: ../api
     image: sigaf-api:0.1
@@ -190,6 +203,7 @@ services:
       SIGAF_MONGO_URI: mongodb://sigaf:${SIGAF_PASS_MONGO:?falta en .env}@mongo:27017/?authSource=admin
       SIGAF_MONGO_DB: sigaf_analitica
       SIGAF_CORS_ORIGENES: ${SIGAF_CORS_ORIGENES:-http://localhost:8080}
+      FORWARDED_ALLOW_IPS: 192.168.77.250
     ports:
       - "127.0.0.1:8000:8000"
     volumes:
@@ -198,6 +212,25 @@ services:
       certificados: { condition: service_completed_successfully }
       haproxy: { condition: service_started }
       mongo: { condition: service_healthy }
+
+  # HTTPS de la API (D14). Un HAProxy aparte del de la base: recibe HTTPS en el
+  # 8443 (abierto a la red: emulador, celular, otra PC) y lo pasa como HTTP a
+  # api:8000 dentro de Docker. Solo monta certs-api (su certificado y llave),
+  # nunca ca.key. IP fija para que la API sepa de quién creer el X-Forwarded-For.
+  https:
+    image: haproxy:2.8
+    restart: unless-stopped
+    ports:
+      - "8443:8443"
+    volumes:
+      - ../infra/https/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+      - certs-api:/certs-api:ro
+    networks:
+      default:
+        ipv4_address: 192.168.77.250
+    depends_on:
+      certificados: { condition: service_completed_successfully }
+      api: { condition: service_started }
 
 # pg_hba acepta replicación y respaldos solo desde esta red (192.168.77.0/24,
 # issue #43, D19); por la VPN, ver docker-compose.vpn.yml.
@@ -216,6 +249,7 @@ secrets:
 volumes:
   certs:
   ca-publica:
+  certs-api:
   etcd:
   pg-a1:
   pg-a2:

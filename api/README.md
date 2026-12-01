@@ -158,6 +158,7 @@ se cargaron los datos.
 cd db
 docker compose up -d --build          # levanta todo, también la API
 curl http://localhost:8000/health     # {"status":"ok"}; docs en http://localhost:8000/docs
+curl --cacert ca.crt https://localhost:8443/health   # por HTTPS (ver docs/https_api.md)
 docker compose logs -f api
 ```
 
@@ -172,8 +173,10 @@ Cómo queda:
   certificados dicen `pg-a1`, `pg-b1`... y no `haproxy` (igual que el ETL).
 - Solo monta el volumen `ca-publica`, que tiene únicamente `ca.crt`; nunca ve
   `ca.key` ni las llaves de los nodos.
-- El puerto 8000 solo escucha en `127.0.0.1` (el emulador de Android entra por
-  `10.0.2.2:8000`). Todavía sin HTTPS: va con Seguridad.
+- El puerto 8000 (HTTP) solo escucha en `127.0.0.1`, para depurar en la misma PC.
+  Desde la red (emulador, celular, otra PC) se entra **solo por HTTPS** en el
+  8443, por el servicio `https` del compose (D14). Detalles y cómo darle el
+  certificado a la app: `docs/https_api.md`.
 - `restart: unless-stopped`: si la base aún no está lista, la API falla al
   arrancar y Docker la vuelve a levantar sola. El healthcheck pega a `/health`.
 

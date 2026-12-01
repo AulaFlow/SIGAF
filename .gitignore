@@ -40,3 +40,6 @@ Thumbs.db
 # Monitoreo (issue #26): el historial y las gráficas se generan en cada PC
 db/monitoreo/historial.csv
 db/monitoreo/salida/
+
+# CA de SIGAF que se mete en la app al compilar (cambia por computadora)
+app/assets/certs/*.crt

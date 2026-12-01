@@ -23,8 +23,9 @@ def login(datos: Login, request: Request, servicio: Autenticacion) -> Token:
     Cualquier fallo (correo que no existe, contraseña mala, cuenta inactiva) responde
     el mismo 401. Cada intento, bueno o malo, queda en la bitácora de accesos.
     """
-    # IP de quien se conecta directo a la API. Detrás de un proxy sería la del proxy:
-    # en ese caso se arranca uvicorn con --proxy-headers y --forwarded-allow-ips.
+    # IP del cliente. Por HTTPS llega a través del HAProxy de "https" (D14): uvicorn
+    # toma la IP del X-Forwarded-For solo si viene de ese HAProxy (FORWARDED_ALLOW_IPS
+    # en docker-compose.yml); si alguien entra directo al 8000, es la IP de conexión.
     ip = request.client.host if request.client else None
     sesion = servicio.iniciar_sesion(datos.correo, datos.contrasena, ip)
     return Token(access_token=sesion.token, expira_en=sesion.expira_en, rol=sesion.persona.rol)

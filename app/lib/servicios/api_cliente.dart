@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../config.dart';
+import 'cliente_http.dart';
 
 class ApiError implements Exception {
   final int status;
@@ -14,6 +15,11 @@ class ApiError implements Exception {
 }
 
 class ApiCliente {
+  // Un solo cliente para toda la app: reutiliza la conexión TLS y, en Android
+  // y Windows, confía en la CA de SIGAF (cliente_http_io.dart).
+  static Future<http.Client>? _cliente;
+  static Future<http.Client> get cliente => _cliente ??= crearCliente();
+
   String? token;
   Future<void> Function()? onUnauthorized;
   Future<dynamic> request(
@@ -26,19 +32,25 @@ class ApiCliente {
       if (token != null) 'Authorization': 'Bearer $token',
     };
     final uri = Uri.parse('$apiUrl$path');
+    final c = await cliente;
     http.Response r;
     try {
       r =
           await (method == 'GET'
-                  ? http.get(uri, headers: headers)
+                  ? c.get(uri, headers: headers)
                   : method == 'PUT'
-                  ? http.put(uri, headers: headers, body: jsonEncode(body))
-                  : http.post(uri, headers: headers, body: jsonEncode(body)))
+                  ? c.put(uri, headers: headers, body: jsonEncode(body))
+                  : c.post(uri, headers: headers, body: jsonEncode(body)))
               .timeout(const Duration(seconds: 10));
     } on TimeoutException {
       throw ApiError(0, 'Sin conexión: tiempo agotado');
-    } on http.ClientException {
-      throw ApiError(0, 'Sin conexión');
+    } on http.ClientException catch (e) {
+      throw ApiError(
+        0,
+        e.message.startsWith('Certificado no confiable')
+            ? 'Conexión no segura: el certificado no es de SIGAF'
+            : 'Sin conexión',
+      );
     }
     dynamic data;
     try {
