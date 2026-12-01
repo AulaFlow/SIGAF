@@ -39,14 +39,29 @@ from app.esquemas.estadisticas import (
     RangoCalificaciones,
     ResumenDeGrupo,
 )
+from app.esquemas.examenes import (
+    DetalleDeExamen,
+    EntregaDeExamen,
+    EntregaDeExamenCalificada,
+    ExamenCreado,
+    ExamenDelAlumno,
+    ExamenDelGrupo,
+    ResultadoDeAlumno,
+)
 from app.esquemas.inscripciones import InscripcionCreada
 from app.esquemas.profesor import AlumnoDelGrupo, GrupoDelProfesor
 from app.esquemas.tareas import Tarea, TareaDelGrupo
 from app.main import crear_app
-from app.rutas.servicios import servicio_alumno, servicio_inscripciones, servicio_profesor
+from app.rutas.servicios import (
+    servicio_alumno,
+    servicio_examenes,
+    servicio_inscripciones,
+    servicio_profesor,
+)
 from app.seguridad import requiere_rol, usuario_actual
 from app.servicios.alumno import ServicioAlumno
 from app.servicios.estadisticas import ServicioEstadisticas
+from app.servicios.examenes import ServicioExamenes
 from app.servicios.inscripciones import ServicioInscripciones
 from app.servicios.profesor import ServicioProfesor
 from tests.fakes import configuracion, mongo_falso
@@ -68,11 +83,13 @@ class Entorno:
         self.profesores = Mock(spec=ServicioProfesor)
         self.inscripciones = Mock(spec=ServicioInscripciones)
         self.estadisticas = Mock(spec=ServicioEstadisticas)
+        self.examenes = Mock(spec=ServicioExamenes)
         o = self.app.dependency_overrides
         o[servicio_alumno] = lambda: self.alumnos
         o[servicio_profesor] = lambda: self.profesores
         o[servicio_inscripciones] = lambda: self.inscripciones
         o[obtener_estadisticas] = lambda: self.estadisticas
+        o[servicio_examenes] = lambda: self.examenes
         # Sin "with": no corre el lifespan, así que no se abre ninguna base.
         self.cliente = TestClient(self.app)
 
@@ -96,14 +113,21 @@ RUTAS_ALUMNO = [("get", "/alumno/datos"), ("get", "/alumno/boleta"),
                 ("post", "/alumno/tareas/5/entregas"), ("post", "/alumno/inscripciones"),
                 ("get", "/alumno/actividad"), ("get", "/alumno/tareas/5"),
                 ("get", "/alumno/entregas"), ("get", "/alumno/asistencias"),
-                ("get", "/alumno/materias"), ("get", "/alumno/profesores/3")]
+                ("get", "/alumno/materias"), ("get", "/alumno/profesores/3"),
+                ("get", "/alumno/examenes"), ("get", "/alumno/examenes/1"),
+                ("post", "/alumno/examenes/1/intento"),
+                ("post", "/alumno/examenes/1/entrega")]
 RUTAS_PROFESOR = [("get", "/profesor/grupos"), ("get", "/profesor/grupos/4/alumnos"),
                   ("post", "/profesor/grupos/4/tareas"),
                   ("put", "/profesor/entregas/9/calificacion"),
                   ("post", "/profesor/calificaciones"), ("get", "/profesor/grupos/4/resumen"),
                   ("get", "/profesor/grupos/4/tareas"), ("get", "/profesor/tareas/5/entregas"),
                   ("put", "/profesor/grupos/4/asistencias"),
-                  ("get", "/profesor/grupos/4/asistencias?fecha=2026-11-30")]
+                  ("get", "/profesor/grupos/4/asistencias?fecha=2026-11-30"),
+                  ("post", "/profesor/grupos/4/examenes"),
+                  ("get", "/profesor/grupos/4/examenes"),
+                  ("get", "/profesor/examenes/1/resultados"),
+                  ("put", "/profesor/entregas-examen/70/calificacion")]
 RUTAS_ESTADISTICAS = [("get", "/estadisticas/distribucion?periodo=2026-AGO-DIC"),
                       ("get", "/estadisticas/promedio-por-materia?periodo=2026-AGO-DIC"),
                       ("get", "/estadisticas/entregas-por-centro?periodo=2026-AGO-DIC")]
@@ -467,15 +491,132 @@ def test_entregas_por_centro(e):
     assert r.status_code == 200 and r.json()[0]["centro"] == "CCB"
 
 
+# ---------------------------------------------------------------- exámenes
+
+EXAMEN = {"titulo": "Parcial", "abre_en": "2026-12-01T08:00:00-06:00",
+          "cierra_en": "2026-12-01T09:00:00-06:00",
+          "preguntas": [{"enunciado": "2+2", "opciones": [
+              {"texto": "4", "es_correcta": True}, {"texto": "5"}]}]}
+
+
+def detalle_de_examen(**cambios) -> DetalleDeExamen:
+    datos = {"examen_id": 1, "tipo": "en_linea", "titulo": "Parcial", "materia": "Datos",
+             "abre_en": AHORA, "cierra_en": AHORA, "estado": "abierto", "enviado": False,
+             "puntaje": None, "instrucciones": None}
+    return DetalleDeExamen(**{**datos, **cambios})
+
+
+def test_crear_examen(e):
+    e.examenes.crear.return_value = ExamenCreado(examen_id=1, grupo_id=4, tipo="en_linea",
+                                                 titulo="Parcial", abre_en=AHORA,
+                                                 cierra_en=AHORA, preguntas=1)
+    r = e.como(PROFESOR).post("/profesor/grupos/4/examenes", json=EXAMEN)
+    assert r.status_code == 201 and r.json()["preguntas"] == 1
+    persona, grupo_id, datos = e.examenes.crear.call_args.args
+    assert (persona, grupo_id, len(datos.preguntas)) == (PROFESOR, 4, 1)
+
+
+def test_crear_examen_de_archivo(e):
+    e.examenes.crear.return_value = ExamenCreado(examen_id=2, grupo_id=4, tipo="archivo",
+                                                 titulo="Parcial", abre_en=AHORA,
+                                                 cierra_en=AHORA, preguntas=0)
+    cuerpo = {**EXAMEN, "tipo": "archivo", "preguntas": [],
+              "archivo": {"archivo_ruta": "examenes/u1.pdf", "archivo_tamano_bytes": 2048}}
+    r = e.como(PROFESOR).post("/profesor/grupos/4/examenes", json=cuerpo)
+    assert r.status_code == 201 and r.json()["tipo"] == "archivo"
+
+
+def test_crear_examen_sin_correcta_es_422(e):
+    malo = {**EXAMEN, "preguntas": [{"enunciado": "x", "opciones": [{"texto": "a"},
+                                                                    {"texto": "b"}]}]}
+    assert e.como(PROFESOR).post("/profesor/grupos/4/examenes", json=malo).status_code == 422
+    e.examenes.crear.assert_not_called()
+
+
+def test_examenes_de_grupo(e):
+    e.examenes.de_grupo.return_value = [ExamenDelGrupo(
+        examen_id=1, tipo="en_linea", titulo="P", abre_en=AHORA, cierra_en=AHORA, preguntas=3,
+        enviados=1, sin_calificar=0, promedio=8)]
+    r = e.como(PROFESOR).get("/profesor/grupos/4/examenes")
+    assert r.status_code == 200 and r.json()[0]["enviados"] == 1
+
+
+def test_resultados_de_examen(e):
+    e.examenes.resultados.return_value = [ResultadoDeAlumno(
+        alumno_id=7, nombre="Ana", apellidos="Luna", enviado_en=None, puntaje=None)]
+    r = e.como(PROFESOR).get("/profesor/examenes/1/resultados")
+    assert r.status_code == 200 and r.json()[0]["puntaje"] is None
+    e.examenes.resultados.assert_called_once_with(PROFESOR, 1)
+
+
+def test_mis_examenes(e):
+    e.examenes.mis_examenes.return_value = [ExamenDelAlumno(
+        examen_id=1, tipo="en_linea", titulo="P", materia="Datos", abre_en=AHORA,
+        cierra_en=AHORA, estado="proximo", enviado=False, puntaje=None)]
+    r = e.como(ALUMNO).get("/alumno/examenes")
+    assert r.status_code == 200 and r.json()[0]["estado"] == "proximo"
+
+
+def test_ver_examen(e):
+    e.examenes.detalle.return_value = detalle_de_examen()
+    assert e.como(ALUMNO).get("/alumno/examenes/1").json()["preguntas"] == []
+    e.examenes.detalle.assert_called_once_with(ALUMNO, 1)
+
+
+def test_contestar_examen(e):
+    e.examenes.contestar.return_value = detalle_de_examen(enviado=True, puntaje=10)
+    r = e.como(ALUMNO).post("/alumno/examenes/1/intento",
+                            json={"respuestas": [{"pregunta_id": 100, "opciones": [1000, 1001]}]})
+    assert r.status_code == 201 and r.json()["puntaje"] == 10
+
+
+def test_contestar_examen_dos_veces_es_409(e):
+    from app.dominio.excepciones import ReglaDeNegocioError
+
+    e.examenes.contestar.side_effect = ReglaDeNegocioError("Ya contestaste este examen")
+    r = e.como(ALUMNO).post("/alumno/examenes/1/intento", json={"respuestas": []})
+    assert r.status_code == 409
+
+
+def test_entregar_examen_de_archivo(e):
+    e.examenes.entregar.return_value = EntregaDeExamen(
+        entrega_examen_id=70, examen_id=1, entregada_en=AHORA, archivo_ruta="r/u1.pdf",
+        archivo_tamano_bytes=10, archivo_tipo=None, calificacion=None, retroalimentacion=None)
+    r = e.como(ALUMNO).post("/alumno/examenes/1/entrega",
+                            json={"archivo_ruta": "r/u1.pdf", "archivo_tamano_bytes": 10})
+    assert r.status_code == 201 and r.json()["entrega_examen_id"] == 70
+
+
+def test_entregar_examen_sin_archivo_es_422(e):
+    assert e.como(ALUMNO).post("/alumno/examenes/1/entrega", json={}).status_code == 422
+    e.examenes.entregar.assert_not_called()
+
+
+def test_calificar_examen_de_archivo(e):
+    e.examenes.calificar_entrega.return_value = EntregaDeExamenCalificada(
+        entrega_examen_id=70, examen_id=1, calificacion=9, retroalimentacion="Bien")
+    r = e.como(PROFESOR).put("/profesor/entregas-examen/70/calificacion",
+                             json={"calificacion": 9, "retroalimentacion": "Bien"})
+    assert r.status_code == 200 and r.json()["calificacion"] == 9
+    persona, entrega_id, datos = e.examenes.calificar_entrega.call_args.args
+    assert (persona, entrega_id, datos.calificacion) == (PROFESOR, 70, 9)
+
+
+def test_calificar_examen_fuera_de_escala_es_422(e):
+    r = e.como(PROFESOR).put("/profesor/entregas-examen/70/calificacion",
+                             json={"calificacion": 11})
+    assert r.status_code == 422
+
+
 # ---------------------------------------------------------------- OpenAPI (para Kevin)
 
-def test_openapi_documenta_las_25_rutas_con_tag_resumen_y_bearer(e):
+def test_openapi_documenta_las_33_rutas_con_tag_resumen_y_bearer(e):
     esquema = e.app.openapi()
     operaciones = [(ruta, op) for ruta, metodos in esquema["paths"].items()
                    if ruta not in ("/health", "/auth/login")    # sin token: #11
                    and not ruta.startswith("/admin")                # admin: #7
                    for op in metodos.values()]
-    assert len(operaciones) == 25
+    assert len(operaciones) == 33
     for ruta, op in operaciones:
         assert op["tags"] and op["summary"], ruta
         assert op["security"] == [{"HTTPBearer": []}], ruta
@@ -500,7 +641,11 @@ def test_exportar_openapi_escribe_el_json(tmp_path):
 
 
 def test_las_fabricas_arman_cada_servicio_con_la_base():
-    from app.rutas.servicios import servicio_alumno, servicio_inscripciones, servicio_profesor
+    from app.rutas.servicios import (
+    servicio_alumno,
+    servicio_inscripciones,
+    servicio_profesor,
+)
 
     bd = object()
     for fabrica, clase in [(servicio_alumno, ServicioAlumno), (servicio_profesor, ServicioProfesor),
