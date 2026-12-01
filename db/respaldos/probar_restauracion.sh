@@ -5,8 +5,8 @@
 #   cd db && bash respaldos/probar_restauracion.sh        (fragmento A)
 #   cd db && bash respaldos/probar_restauracion.sh b      (fragmento B)
 #
-# 1. Toma el respaldo más nuevo del fragmento y revisa su sha256
-#    (que el archivo no se dañó).
+# 1. Toma el respaldo más nuevo del fragmento y lo verifica: la firma del
+#    .sha256 (llave pública del proyecto) y luego el sha256. Si falla, NO restaura.
 # 2. Levanta un PostgreSQL 16 LIMPIO y desechable, sin red (--network none):
 #    no puede tocar a los nodos reales.
 # 3. Restaura el respaldo con pg_restore.
@@ -20,6 +20,7 @@ export MSYS_NO_PATHCONV=1
 cd "$(dirname "$0")/.."
 
 F="${1:-a}"
+FM="$(printf '%s' "$F" | tr '[:lower:]' '[:upper:]')"   # mayúsculas sin ${F^^}, que no existe en el bash 3.2 de macOS
 LIMPIA="sigaf-restauracion"
 VOLUMEN="sigaf_respaldos"         # proyecto "sigaf" + volumen "respaldos" del compose
 
@@ -30,11 +31,11 @@ CONTEOS="SELECT table_name || '|' || (xpath('/row/c/text()',
          FROM information_schema.tables
          WHERE table_schema = 'sigaf' AND table_type = 'BASE TABLE' ORDER BY 1"
 
-# 1. Respaldo más nuevo + revisión de integridad
+# 1. Respaldo más nuevo + firma + integridad (si falla, set -e corta aquí)
 ARCHIVO="$(docker compose exec -T respaldos sh -c "ls -1t /respaldos/sigaf_${F}_*.dump 2>/dev/null | head -1" </dev/null)"
-[ -n "$ARCHIVO" ] || { echo "No hay respaldos del fragmento ${F^^}. Corre: docker compose exec respaldos respaldar.sh una"; exit 1; }
+[ -n "$ARCHIVO" ] || { echo "No hay respaldos del fragmento $FM. Corre: docker compose exec respaldos respaldar.sh una"; exit 1; }
 echo "1. Respaldo: $ARCHIVO"
-docker compose exec -T respaldos sh -c "cd /respaldos && sha256sum -c $(basename "$ARCHIVO").sha256" </dev/null
+docker compose exec -T respaldos bash -c "sed 's/\r\$//' /scripts/verificar_respaldo.sh | bash -s -- $ARCHIVO" </dev/null
 
 # 2. Base limpia y desechable
 docker rm -f "$LIMPIA" >/dev/null 2>&1 || true
@@ -73,7 +74,7 @@ done < "$TMP_V"
 rm -f "$TMP_R" "$TMP_V"
 
 if [ "$diferencias" -eq 0 ]; then
-    echo "RESULTADO: OK, el respaldo del fragmento ${F^^} se restauró completo."
+    echo "RESULTADO: OK, el respaldo del fragmento $FM se restauró completo."
 else
     echo "RESULTADO: hay diferencias (¿alguien escribió después del respaldo?)."
     exit 1

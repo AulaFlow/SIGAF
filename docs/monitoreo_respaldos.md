@@ -37,7 +37,7 @@ Por cada nodo muestra:
 
 Si algo está mal imprime `ATENCIÓN` y termina con código 1 (sirve para
 automatizarlo). Cada foto se agrega a `db/monitoreo/historial.csv` (no se sube
-al repo). Además está el tablero de HAProxy en http://localhost:7000.
+al repo). Además está el tablero de HAProxy en http://localhost:7070 (solo desde la misma computadora).
 
 El script entra a cada contenedor como `postgres` por socket local
 (`local all postgres peer`): es la excepción de "admin local" del equipo, nada
@@ -69,7 +69,8 @@ El servicio `respaldos` del compose arranca con todo lo demás:
 - Lee de la **réplica** de cada fragmento para no cargar al primario; si no hay réplica, usa el primario.
 - Se conecta con **TLS `verify-full`**: revisa que el certificado del nodo lo firmó la CA del proyecto y que es de ese nodo.
 - Usuario **`sigaf_respaldo`**: solo `pg_read_all_data` y `default_transaction_read_only = on`. No puede escribir, crear ni replicar. Solo puede entrar desde la red de Docker/LAN y con TLS.
-- Archivos en el volumen `respaldos`: `sigaf_a_AAAAMMDD_HHMMSS.dump` + su `.sha256`, con permisos 600. Guarda los últimos 7 de cada fragmento. Bitácora en `/respaldos/respaldos.log`.
+- Archivos en el volumen `respaldos`: `sigaf_a_AAAAMMDD_HHMMSS.dump` + su `.sha256` + la firma `.sha256.sig`, con permisos 600. Guarda los últimos 7 de cada fragmento. Bitácora en `/respaldos/respaldos.log`.
+- **Firma (requisito 5 de Seguridad):** el `.sha256` se firma con una llave privada Ed25519 que el compose monta como secreto (`/run/secrets/firma_respaldos`). Ver la sección 4.
 
 ```bash
 cd db
@@ -96,11 +97,43 @@ bash respaldos/probar_restauracion.sh      # fragmento A
 bash respaldos/probar_restauracion.sh b    # fragmento B
 ```
 
-1. Toma el respaldo más nuevo y revisa su sha256 (que el archivo no se dañó).
+1. Toma el respaldo más nuevo y lo verifica con `verificar_respaldo.sh`: primero la firma del `.sha256` y luego el sha256. Si falla, **no restaura**.
 2. Levanta un PostgreSQL 16 limpio y desechable **sin red** (`--network none`): no puede tocar los nodos reales.
 3. Restaura con `pg_restore --no-owner --no-privileges`.
 4. Compara el conteo de filas de las 28 tablas de `sigaf` contra el primario real.
 5. Borra el contenedor desechable.
+
+## 4. Firma de los respaldos (Ricardo, requisito 5 de Seguridad)
+
+Un sha256 solo detecta daños accidentales: quien altere un `.dump` también puede recalcular su sha256. Por eso el `.sha256` se firma con una llave privada Ed25519; sin esa llave no se puede producir una firma válida.
+
+| Pieza | Dónde |
+| --- | --- |
+| Llave privada | Fuera del repo (ruta en `SIGAF_LLAVE_FIRMA_RESPALDOS` de `db/.env`), montada como secreto de compose |
+| Llave pública | `db/respaldos/firma_respaldos.pub` (en el repo) |
+| Firma | `respaldar.sh`, al crear cada respaldo (`openssl pkeyutl -sign`) |
+| Verificación | `respaldos/verificar_respaldo.sh` (la usa `probar_restauracion.sh` antes de restaurar) |
+
+Una sola vez por máquina que haga respaldos:
+
+```bash
+cd db
+bash respaldos/generar_llave_firma.sh ../../sigaf-secretos/firma_respaldos.key
+```
+
+Escribe la ruta que imprime en `SIGAF_LLAVE_FIRMA_RESPALDOS` de `db/.env` y recrea el servicio (`docker compose up -d respaldos`). Sin esa variable el compose no arranca. La llave pública que se sube al repo es la de la máquina que hace los respaldos de la demo.
+
+Prueba de que detecta alteraciones (sobre una copia; el original no se toca):
+
+```bash
+cd db
+docker compose exec respaldos respaldar.sh una
+bash respaldos/probar_firma.sh
+```
+
+1. La copia intacta se acepta.
+2. Con un byte cambiado se rechaza (no coincide el sha256).
+3. Con el byte cambiado y el sha256 recalculado, como haría un atacante, se rechaza por la firma.
 
 ## Evidencia (PC de alex, Windows + Docker Desktop, 25 nov 2026)
 
