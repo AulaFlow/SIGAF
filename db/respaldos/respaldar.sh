@@ -14,6 +14,9 @@
 # - Usuario sigaf_respaldo: solo lectura (mínimo privilegio).
 # - Archivo: /respaldos/sigaf_<a|b>_<AAAAMMDD_HHMMSS>.dump (formato custom
 #   de pg_dump: comprimido y se puede restaurar por partes con pg_restore).
+# - Junto a cada .dump deja su .sha256 y la FIRMA Ed25519 de ese .sha256
+#   (.sha256.sig) con la llave privada del secreto firma_respaldos. Se verifica
+#   con respaldos/verificar_respaldo.sh y la llave pública firma_respaldos.pub.
 # - Guarda los últimos GUARDAR respaldos de cada fragmento y borra los viejos.
 # =====================================================================
 set -uo pipefail
@@ -22,6 +25,7 @@ DESTINO="${DESTINO:-/respaldos}"
 INTERVALO="${INTERVALO:-86400}"   # 24 h
 GUARDAR="${GUARDAR:-7}"
 REINTENTO="${REINTENTO:-300}"  # si falla, reintenta en 5 min (no espera 24 h)
+LLAVE_FIRMA="${LLAVE_FIRMA:-/run/secrets/firma_respaldos}"
 umask 077                         # los respaldos solo los lee el dueño: traen datos de alumnos
 export PGUSER=sigaf_respaldo PGDATABASE=postgres PGPASSWORD="${SIGAF_PASS_RESPALDO:?falta}"
 export PGSSLMODE=verify-full PGSSLROOTCERT=/certs/ca.crt PGCONNECT_TIMEOUT=5
@@ -51,7 +55,13 @@ respaldar_fragmento() {
     if pg_dump -h "$nodo" -Fc -f "$tmp" 2>>"$DESTINO/respaldos.log"; then
         mv "$tmp" "$archivo"
         sha256sum "$archivo" | sed "s|$DESTINO/||" > "$archivo.sha256"
-        log "OK fragmento ${f^^} desde $nodo -> $(basename "$archivo") ($(du -h "$archivo" | cut -f1))"
+        if ! openssl pkeyutl -sign -inkey "$LLAVE_FIRMA" -rawin \
+                -in "$archivo.sha256" -out "$archivo.sha256.sig" 2>>"$DESTINO/respaldos.log"; then
+            rm -f "$archivo.sha256.sig"
+            log "ERROR fragmento ${f^^}: no se pudo firmar $(basename "$archivo") (¿falta el secreto firma_respaldos?)"
+            return 1
+        fi
+        log "OK fragmento ${f^^} desde $nodo -> $(basename "$archivo") ($(du -h "$archivo" | cut -f1)), firmado"
     else
         rm -f "$tmp"
         log "ERROR fragmento ${f^^}: pg_dump falló en $nodo (detalle arriba)"
@@ -59,7 +69,7 @@ respaldar_fragmento() {
     fi
     # Rotación: deja los últimos $GUARDAR
     ls -1t "$DESTINO"/sigaf_"${f}"_*.dump 2>/dev/null | tail -n +"$((GUARDAR + 1))" | while read -r viejo; do
-        rm -f "$viejo" "$viejo.sha256"
+        rm -f "$viejo" "$viejo.sha256" "$viejo.sha256.sig"
         log "borrado por rotación: $(basename "$viejo")"
     done
 }
