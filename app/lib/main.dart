@@ -8,8 +8,13 @@ import 'servicios/sesion.dart';
 import 'repositorios/alumno_repositorio.dart';
 import 'repositorios/alumno_repo_api.dart';
 import 'repositorios/alumno_repo_falso.dart';
+import 'repositorios/examenes_repositorio.dart';
+import 'repositorios/examenes_repo_api.dart';
+import 'repositorios/examenes_repo_falso.dart';
 import 'pantallas/login_pantalla.dart';
 import 'pantallas/inicio_pantalla.dart';
+import 'pantallas/examenes/examenes_profe_pantalla.dart';
+import 'pantallas/admin_pendiente_pantalla.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -21,6 +26,9 @@ void main() {
         ChangeNotifierProvider(create: (_) => Sesion(api, local)..restaurar()),
         Provider<AlumnoRepositorio>(
           create: (_) => demo ? AlumnoRepoFalso() : AlumnoRepoApi(api, local),
+        ),
+        Provider<ExamenesRepositorio>(
+          create: (_) => demo ? ExamenesRepoFalso() : ExamenesRepoApi(api),
         ),
       ],
       child: const SigafApp(),
@@ -45,9 +53,13 @@ class SigafApp extends StatelessWidget {
     home: Consumer<Sesion>(
       builder: (_, s, _) => !s.lista
           ? const Scaffold(body: Center(child: CircularProgressIndicator()))
-          : s.activa
-          ? const InicioPantalla()
-          : const LoginPantalla(),
+          : !s.activa
+          ? const LoginPantalla()
+          : s.rol == 'profesor'
+          ? const ExamenesProfePantalla()
+          : s.rol == 'administrador'
+          ? const AdminPendientePantalla()
+          : const InicioPantalla(),
     ),
   );
 }
