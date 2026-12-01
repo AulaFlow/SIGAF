@@ -16,7 +16,8 @@
 #   de pg_dump: comprimido y se puede restaurar por partes con pg_restore).
 # - Junto a cada .dump deja su .sha256 y la FIRMA Ed25519 de ese .sha256
 #   (.sha256.sig) con la llave privada del secreto firma_respaldos. Se verifica
-#   con respaldos/verificar_respaldo.sh y la llave pública firma_respaldos.pub.
+#   con respaldos/verificar_respaldo.sh y la llave pública de PUBLICA_FIRMA.
+#   Al arrancar revisa que la privada y esa pública sean pareja (D16).
 # - Guarda los últimos GUARDAR respaldos de cada fragmento y borra los viejos.
 # =====================================================================
 set -uo pipefail
@@ -26,6 +27,7 @@ INTERVALO="${INTERVALO:-86400}"   # 24 h
 GUARDAR="${GUARDAR:-7}"
 REINTENTO="${REINTENTO:-300}"  # si falla, reintenta en 5 min (no espera 24 h)
 LLAVE_FIRMA="${LLAVE_FIRMA:-/run/secrets/firma_respaldos}"
+PUBLICA_FIRMA="${PUBLICA_FIRMA:-/scripts/firma_respaldos.pub}"
 umask 077                         # los respaldos solo los lee el dueño: traen datos de alumnos
 export PGUSER=sigaf_respaldo PGDATABASE=postgres PGPASSWORD="${SIGAF_PASS_RESPALDO:?falta}"
 export PGSSLMODE=verify-full PGSSLROOTCERT=/certs/ca.crt PGCONNECT_TIMEOUT=5
@@ -81,7 +83,18 @@ una_vez() {
     return "$errores"
 }
 
+# Si la privada no es pareja de la pública, los respaldos se firman igual
+# (un respaldo sin verificar es mejor que ninguno), pero se avisa desde el
+# arranque en vez de descubrirlo al querer restaurar.
+revisar_llaves() {
+    if ! openssl pkey -in "$LLAVE_FIRMA" -pubout 2>/dev/null | cmp -s - "$PUBLICA_FIRMA"; then
+        log "ERROR llaves: la privada ($LLAVE_FIRMA) no es pareja de $PUBLICA_FIRMA; los respaldos NO van a pasar verificar_respaldo.sh. Revisa SIGAF_PUB_FIRMA_RESPALDOS en db/.env"
+        return 1
+    fi
+}
+
 mkdir -p "$DESTINO"
+revisar_llaves || true
 if [ "${1:-}" = "una" ]; then
     una_vez
     exit $?
