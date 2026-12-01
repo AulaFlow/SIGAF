@@ -83,6 +83,11 @@ certificado.
    | Web en la misma PC | `--dart-define=API_URL=https://localhost:8443` |
    | Celular físico | `--dart-define=API_URL=https://<IP de la PC>:8443` (la IP debe estar en `SIGAF_API_NOMBRES`) |
 
+   Sin `API_URL`, la app usa `https://localhost:8443` (`app/lib/config.dart`), así que
+   en Windows y en web en la misma PC el define es opcional. Ya no hay valor por
+   defecto en HTTP: un olvido hace que la app falle con "Conexión no segura" o
+   "Sin conexión", nunca que mande datos sin cifrar.
+
 3. **Web:** instala la CA en Windows una vez y reinicia el navegador (Chrome y Edge
    usan el almacén de Windows; Firefox no):
 
