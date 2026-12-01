@@ -1,3 +1,8 @@
 psycopg[binary]==3.3.9
 pymongo==4.20.1
 matplotlib==3.11.2
+# Extras de ingeniería de datos: validación del ETL, analítica columnar y tablero
+pandas==3.1.2
+pandera==0.36.0
+duckdb==2.0.1
+streamlit==1.67.0
