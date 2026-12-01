@@ -146,3 +146,8 @@ done
 ```
 
 Sin eso, el alta responde 500 con `prepared transactions are disabled` en el log de la API.
+
+Las réplicas necesitan un valor **igual o mayor** que el del primario. Si una réplica
+remota (pg-a3/pg-b3 en la Fedora) no está conectada por Tailscale cuando se reinicia el
+cluster, se queda con el valor viejo y deja de aplicar cambios hasta que se reinicie
+también (`patronictl restart <cluster> <nodo> --force` cuando vuelva la VPN).
