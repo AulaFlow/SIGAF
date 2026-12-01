@@ -5,8 +5,6 @@
 #   pg-b1, pg-b2 ... fragmento B (CCEA, CCS, CCDC)
 #   haproxy ........ puerta fija: 5432/5433 = A primario/réplica, 5434/5435 = B
 #   mongo .......... base de análisis (issue #8); la llena el ETL de datos/analitica
-#   pg-a3, pg-b3 ... réplicas remotas en Fedora por la VPN (issue #27, D18):
-#                    perfil "remoto", nofailover + nosync
 #   respaldos ...... pg_dump de A y B cada 24 h, desde la réplica y con TLS (issue #26)
 #   api ............ FastAPI en http://localhost:8000, entra a A y B por HAProxy con TLS (#28)
 #
@@ -17,8 +15,8 @@
 #       docker compose exec respaldos respaldar.sh una  (respaldo ahora mismo)
 #       curl http://localhost:8000/health                (la API, issue #28)
 #
-# Nodo remoto (en Fedora, issue #27):
-#       docker compose --profile remoto up -d --build pg-a3 pg-b3
+# Nodo remoto por la VPN (Mac + Fedora, issue #27, D18): docker-compose.vpn.yml.
+# Este archivo levanta solo, sin VPN ni variables extra.
 name: sigaf
 
 x-nodo: &nodo
@@ -32,17 +30,15 @@ x-nodo: &nodo
     SIGAF_PASS_API: ${SIGAF_PASS_API:?falta en .env}
     SIGAF_PASS_ETL: ${SIGAF_PASS_ETL:?falta en .env}
     SIGAF_PASS_RESPALDO: ${SIGAF_PASS_RESPALDO:?falta en .env}
-    SIGAF_IP_FEDORA: ${SIGAF_IP_FEDORA:?falta en .env (IP de Fedora en la VPN)}
   depends_on:
     etcd: { condition: service_started }
     certificados: { condition: service_completed_successfully }
 
 services:
   # Genera la CA y un certificado por nodo con el script de Ricardo (una vez).
-  # Issue #27 (D18): cada certificado lleva además la IP de la VPN de la
-  # computadora donde corre ese nodo (verify-full por IP), y etcd tiene el suyo.
-  # Si falta pg-b3.crt los regenera todos (la CA se conserva). Los de pg-a3 y
-  # pg-b3 se copian a mano a Fedora (ver db/README.md).
+  # etcd tiene el suyo (TLS mutuo). Si falta etcd.crt los regenera todos y la
+  # CA se conserva. Con docker-compose.vpn.yml (SIGAF_IP_MAC/SIGAF_IP_FEDORA)
+  # también llevan la IP de la VPN y se crean los de pg-a3 y pg-b3 (D18).
   # Además copia SOLO ca.crt (público) al volumen ca-publica (issue #28): así
   # la API puede verificar a los nodos sin tener montados ca.key ni las llaves.
   certificados:
@@ -52,26 +48,26 @@ services:
     command:
       - |
         set -e
-        if [ -f /out/certs/pg-b3.crt ]; then
+        MARCA=etcd
+        [ -n "$${SIGAF_IP_FEDORA:-}" ] && MARCA=pg-b3
+        if [ -f "/out/certs/$$MARCA.crt" ]; then
           echo "certificados ya existen"
         else
           sed 's/\r$$//' /infra/generar_certificados.sh > /out/generar_certificados.sh
-          SAN_EXTRA="IP:$$SIGAF_IP_MAC" bash /out/generar_certificados.sh etcd pg-a1 pg-a2 pg-b1 pg-b2
-          SAN_EXTRA="IP:$$SIGAF_IP_FEDORA" bash /out/generar_certificados.sh pg-a3 pg-b3
+          SAN_EXTRA="$${SIGAF_IP_MAC:+IP:$$SIGAF_IP_MAC}" bash /out/generar_certificados.sh etcd pg-a1 pg-a2 pg-b1 pg-b2
+          if [ -n "$${SIGAF_IP_FEDORA:-}" ]; then
+            SAN_EXTRA="IP:$$SIGAF_IP_FEDORA" bash /out/generar_certificados.sh pg-a3 pg-b3
+          fi
         fi
         install -m 644 /out/certs/ca.crt /out/ca-publica/ca.crt
-    environment:
-      SIGAF_IP_MAC: ${SIGAF_IP_MAC:?falta en .env (IP de la Mac en la VPN)}
-      SIGAF_IP_FEDORA: ${SIGAF_IP_FEDORA:?falta en .env (IP de Fedora en la VPN)}
     volumes:
       - ../infra/postgres:/infra:ro
       - certs:/out/certs
       - ca-publica:/out/ca-publica
 
   # etcd con TLS mutuo (D18): solo entra quien trae un certificado de la CA de
-  # SIGAF. Se publica solo en la IP de la Mac en la VPN para que la réplica de
-  # Fedora lo alcance. Sigue siendo un solo miembro: si cae la Mac, Fedora no
-  # puede promoverse (por eso es nofailover).
+  # SIGAF. Sin puertos aquí; docker-compose.vpn.yml lo publica en la IP de la
+  # Mac en la VPN para la réplica de Fedora.
   etcd:
     image: gcr.io/etcd-development/etcd:v3.5.17
     restart: unless-stopped
@@ -85,108 +81,36 @@ services:
       - --key-file=/certs/etcd.key
       - --trusted-ca-file=/certs/ca.crt
       - --client-cert-auth
-    ports:
-      - "${SIGAF_IP_MAC:?falta en .env}:2379:2379"
     volumes:
       - etcd:/etcd-data
       - certs:/certs:ro
     depends_on:
       certificados: { condition: service_completed_successfully }
 
-  # Nodos de la Mac. Cada uno publica su 5432 solo en la IP de la VPN, en un
-  # puerto propio (6432-6435), y se anuncia con esa IP:puerto: así la réplica de
-  # Fedora puede replicar del primario que toque. El REST de Patroni (8008) no
-  # se publica: solo lo usan HAProxy y Patroni dentro de la red de Docker.
   pg-a1:
     <<: *nodo
     hostname: pg-a1
-    environment:
-      <<: *entorno
-      NODO: pg-a1
-      FRAGMENTO: a
-      SIGAF_PG_CONNECT: ${SIGAF_IP_MAC:?falta en .env}:6432
-    ports: ["${SIGAF_IP_MAC:?falta en .env}:6432:5432"]
+    environment: { <<: *entorno, NODO: pg-a1, FRAGMENTO: a }
     volumes: [pg-a1:/var/lib/postgresql/data, certs:/certs:ro, ./:/sigaf-sql:ro]
   pg-a2:
     <<: *nodo
     hostname: pg-a2
-    environment:
-      <<: *entorno
-      NODO: pg-a2
-      FRAGMENTO: a
-      SIGAF_PG_CONNECT: ${SIGAF_IP_MAC:?falta en .env}:6433
-    ports: ["${SIGAF_IP_MAC:?falta en .env}:6433:5432"]
+    environment: { <<: *entorno, NODO: pg-a2, FRAGMENTO: a }
     volumes: [pg-a2:/var/lib/postgresql/data, certs:/certs:ro, ./:/sigaf-sql:ro]
   pg-b1:
     <<: *nodo
     hostname: pg-b1
-    environment:
-      <<: *entorno
-      NODO: pg-b1
-      FRAGMENTO: b
-      SIGAF_PG_CONNECT: ${SIGAF_IP_MAC:?falta en .env}:6434
-    ports: ["${SIGAF_IP_MAC:?falta en .env}:6434:5432"]
+    environment: { <<: *entorno, NODO: pg-b1, FRAGMENTO: b }
     volumes: [pg-b1:/var/lib/postgresql/data, certs:/certs:ro, ./:/sigaf-sql:ro]
   pg-b2:
     <<: *nodo
     hostname: pg-b2
-    environment:
-      <<: *entorno
-      NODO: pg-b2
-      FRAGMENTO: b
-      SIGAF_PG_CONNECT: ${SIGAF_IP_MAC:?falta en .env}:6435
-    ports: ["${SIGAF_IP_MAC:?falta en .env}:6435:5432"]
+    environment: { <<: *entorno, NODO: pg-b2, FRAGMENTO: b }
     volumes: [pg-b2:/var/lib/postgresql/data, certs:/certs:ro, ./:/sigaf-sql:ro]
-
-  # Réplicas remotas (issue #27, D18): corren en Fedora con
-  #   docker compose --profile remoto up -d --build pg-a3 pg-b3
-  # No dependen de etcd ni de certificados locales: usan el etcd de la Mac por
-  # la VPN y los certificados que se copian a mano al volumen certs de Fedora.
-  # nofailover: nunca se promueven. nosync: la VPN no frena las escrituras.
-  # Sin /sigaf-sql: una réplica nunca corre post_bootstrap.
-  pg-a3:
-    <<: *nodo
-    profiles: [remoto]
-    hostname: pg-a3
-    depends_on: []
-    environment:
-      <<: *entorno
-      NODO: pg-a3
-      FRAGMENTO: a
-      SIGAF_ETCD: ${SIGAF_IP_MAC:?falta en .env}:2379
-      SIGAF_PG_CONNECT: ${SIGAF_IP_FEDORA:?falta en .env}:5432
-      SIGAF_API_CONNECT: ${SIGAF_IP_FEDORA:?falta en .env}:8008
-      SIGAF_NOFAILOVER: "true"
-      SIGAF_NOSYNC: "true"
-    ports:
-      - "${SIGAF_IP_FEDORA:?falta en .env}:5432:5432"
-      - "${SIGAF_IP_FEDORA:?falta en .env}:8008:8008"
-    volumes: [pg-a3:/var/lib/postgresql/data, certs:/certs:ro]
-  pg-b3:
-    <<: *nodo
-    profiles: [remoto]
-    hostname: pg-b3
-    depends_on: []
-    environment:
-      <<: *entorno
-      NODO: pg-b3
-      FRAGMENTO: b
-      SIGAF_ETCD: ${SIGAF_IP_MAC:?falta en .env}:2379
-      SIGAF_PG_CONNECT: ${SIGAF_IP_FEDORA:?falta en .env}:5433
-      SIGAF_API_CONNECT: ${SIGAF_IP_FEDORA:?falta en .env}:8009
-      SIGAF_NOFAILOVER: "true"
-      SIGAF_NOSYNC: "true"
-    ports:
-      - "${SIGAF_IP_FEDORA:?falta en .env}:5433:5432"
-      - "${SIGAF_IP_FEDORA:?falta en .env}:8009:8008"
-    volumes: [pg-b3:/var/lib/postgresql/data, certs:/certs:ro]
 
   haproxy:
     image: haproxy:2.8
     restart: unless-stopped
-    # La IP de Fedora la usa haproxy.cfg para revisar pg-a3 y pg-b3 (issue #27)
-    environment:
-      SIGAF_IP_FEDORA: ${SIGAF_IP_FEDORA:?falta en .env}
     ports:
       - "5432:5432"
       - "5433:5433"
@@ -272,7 +196,7 @@ services:
       mongo: { condition: service_healthy }
 
 # La red usa 192.168.x para que coincida con el pg_hba.conf de Ricardo
-# (replicación solo desde 192.168.0.0/16 y, por la VPN, solo la IP de Fedora: D18).
+# (replicación solo desde 192.168.0.0/16; por la VPN, ver docker-compose.vpn.yml).
 networks:
   default:
     ipam:
@@ -293,7 +217,5 @@ volumes:
   pg-a2:
   pg-b1:
   pg-b2:
-  pg-a3:
-  pg-b3:
   mongo:
   respaldos:

@@ -53,6 +53,9 @@ Decisión de negocio de Ricardo, 23 nov 2026. Cada tarea tiene `margen_tardia` (
 ## Nodo remoto en Fedora por la VPN (#27, D18)
 
 `pg-a3` y `pg-b3` son réplicas de A y B en la laptop Fedora, unidas por Tailscale.
+Todo lo de la VPN vive en `docker-compose.vpn.yml`, que se pone encima de
+`docker-compose.yml` **solo en la Mac y en la Fedora**; los demás siguen usando
+`docker compose up -d` sin VPN ni variables extra.
 Nunca se promueven (`nofailover`) ni son síncronas (`nosync`). HAProxy de la Mac
 las usa solo en los puertos de réplica (5433 y 5435).
 
@@ -61,7 +64,9 @@ las usa solo en los puertos de réplica (5433 y 5435).
 | Mac | etcd `2379` (TLS mutuo); pg-a1 `6432`, pg-a2 `6433`, pg-b1 `6434`, pg-b2 `6435` |
 | Fedora | pg-a3 `5432` + REST `8008`; pg-b3 `5433` + REST `8009` |
 
-1. En los dos `db/.env`: `SIGAF_IP_MAC` y `SIGAF_IP_FEDORA` (IPs de Tailscale).
+1. En los dos `db/.env`: `SIGAF_IP_MAC` y `SIGAF_IP_FEDORA` (IPs de Tailscale) y
+   `COMPOSE_FILE=docker-compose.yml:docker-compose.vpn.yml`, para que todos los
+   `docker compose` (también `prueba_caida.sh`) usen los dos archivos.
 2. En la Mac, `docker compose up -d --build`: como falta `pg-b3.crt`, el servicio
    `certificados` regenera los certificados con la IP de la VPN en el SAN (la CA
    se conserva) y crea los de etcd, pg-a3 y pg-b3.
