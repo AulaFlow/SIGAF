@@ -6,14 +6,17 @@ dentro de una transacción que termina en rollback: no dejan rastro.
 
 from datetime import UTC, datetime, timedelta
 
+import psycopg
 import pytest
 
 from app.dominio.excepciones import NoEncontradoError, ReglaDeNegocioError
 from app.dominio.personas import Alumno, Profesor
 from app.esquemas.alumno import Pendiente
+from app.esquemas.asistencias import hoy_escolar
 from app.esquemas.entregas import EntregaNueva, EntregaRegistrada
 from app.esquemas.tareas import Tarea, TareaNueva
 from app.repositorios.alumno import RepositorioAlumno
+from app.repositorios.asistencias import RepositorioAsistencias
 from app.repositorios.entregas import RepositorioEntregas
 from app.repositorios.inscripciones import RepositorioInscripciones
 from app.repositorios.profesor import RepositorioProfesor
@@ -188,4 +191,49 @@ def test_tareas_entregas_y_tarea_del_alumno_sin_dejar_rastro(bd_real, profesor_y
             assert suya["descripcion"] == "Detalle"
             assert suya["entrega_id"] == entrega["entrega_id"]
             assert RepositorioAlumno(cur).tarea(alumno_id + 10**9, tarea.tarea_id) is None
+            raise Revertir
+
+
+def test_asistencias_y_mis_entregas_sin_dejar_rastro(bd_real, profesor_y_grupo):
+    # Asistencias y "mis entregas" (#7) contra el esquema real, con rollback.
+    profesor, grupo_id = profesor_y_grupo
+    hoy = hoy_escolar()   # el día en México, como el trigger de db/11
+    with pytest.raises(Revertir):
+        with bd_real.transaccion(profesor) as cur:
+            cur.execute("SELECT alumno_id FROM inscripcion WHERE grupo_id = %s "
+                        "AND estado = 'activa' LIMIT 1", (grupo_id,))
+            alumno_id = cur.fetchone()["alumno_id"]
+            asis = RepositorioAsistencias(cur)
+            assert asis.registrar(grupo_id, alumno_id, hoy, "falta")
+            assert asis.registrar(grupo_id, alumno_id, hoy, "retardo")     # se corrige
+            assert not asis.registrar(grupo_id, alumno_id + 10**9, hoy, "falta")
+            lista = {f["alumno_id"]: f["estado"] for f in asis.del_grupo(
+                profesor.profesor_id, grupo_id, hoy)}
+            assert lista[alumno_id] == "retardo"
+            suyas = [f for f in asis.del_alumno(alumno_id) if f["fecha"] == hoy]
+            assert [f["estado"] for f in suyas] == ["retardo"]
+            assert suyas[0]["porcentaje_materia"] is not None
+
+            tarea = Tarea(**RepositorioProfesor(cur).crear_tarea(grupo_id, TareaNueva(
+                titulo="IT-mis", fecha_limite=datetime.now(UTC) + timedelta(days=1))))
+            entregas = RepositorioEntregas(cur)
+            inscripcion_id = entregas.inscripcion_para_tarea(tarea.tarea_id, alumno_id)
+            entrega = entregas.registrar(tarea.tarea_id, inscripcion_id, EntregaNueva())
+            mias = RepositorioAlumno(cur).mis_entregas(alumno_id)
+            assert mias[0]["entrega_id"] == entrega["entrega_id"]
+            raise Revertir
+
+
+def test_la_base_rechaza_asistencia_con_fecha_futura(bd_real, profesor_y_grupo):
+    # db/11 (hallazgo de Salvador en el #45): aunque alguien se salte la API.
+    profesor, grupo_id = profesor_y_grupo
+    with pytest.raises(Revertir):
+        with bd_real.transaccion(profesor) as cur:
+            cur.execute("SELECT alumno_id FROM inscripcion WHERE grupo_id = %s "
+                        "AND estado = 'activa' LIMIT 1", (grupo_id,))
+            alumno_id = cur.fetchone()["alumno_id"]
+            asis = RepositorioAsistencias(cur)
+            assert asis.registrar(grupo_id, alumno_id, hoy_escolar(), "presente")
+            with pytest.raises(psycopg.Error, match="fecha futura"):
+                asis.registrar(grupo_id, alumno_id, hoy_escolar() + timedelta(days=1), "falta")
             raise Revertir

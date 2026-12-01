@@ -55,3 +55,18 @@ class TareaDelAlumno(Salida):
     estado: Literal["a_tiempo", "tardia"] | None
     calificacion: float | None
     retroalimentacion: str | None
+
+
+class EntregaDelAlumno(Salida):
+    """Una tarea que el alumno ya entregó, con su estado y, si ya la calificaron, la nota."""
+
+    entrega_id: int
+    tarea_id: int
+    titulo: str
+    materia: str
+    entregada_en: datetime
+    estado: Literal["a_tiempo", "tardia"]
+    archivo_ruta: str | None
+    archivo_tipo: str | None
+    calificacion: float | None
+    retroalimentacion: str | None

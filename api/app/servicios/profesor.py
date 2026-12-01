@@ -1,12 +1,16 @@
 from __future__ import annotations
 
+from datetime import date
+
 from ..datos.postgres import BaseDeDatos
 from ..dominio.excepciones import NoEncontradoError
 from ..dominio.personas import Profesor
+from ..esquemas.asistencias import AsistenciaDelGrupo, ListaDeAsistencia, ListaRegistrada
 from ..esquemas.calificaciones import CalificacionNueva, CalificacionRegistrada
 from ..esquemas.entregas import CalificacionDeEntrega, EntregaCalificada, EntregaDeTarea
 from ..esquemas.profesor import AlumnoDelGrupo, GrupoDelProfesor
 from ..esquemas.tareas import Tarea, TareaDelGrupo, TareaNueva
+from ..repositorios.asistencias import RepositorioAsistencias
 from ..repositorios.profesor import RepositorioProfesor
 
 GRUPO_AJENO = "El grupo no existe o no es tuyo"
@@ -48,6 +52,28 @@ class ServicioProfesor:
                 raise NoEncontradoError(TAREA_AJENA)
             filas = repo.entregas_de_tarea(profesor.profesor_id, tarea_id)
         return [EntregaDeTarea(**f) for f in filas]
+
+    def pasar_lista(self, profesor: Profesor, grupo_id: int,
+                    lista: ListaDeAsistencia) -> ListaRegistrada:
+        """Todo o nada: si un alumno no está inscrito, no se guarda ningún registro."""
+        with self._bd.transaccion(profesor) as cur:
+            if not RepositorioProfesor(cur).grupo_es_suyo(grupo_id, profesor.profesor_id):
+                raise NoEncontradoError(GRUPO_AJENO)
+            repo = RepositorioAsistencias(cur)
+            for r in lista.registros:
+                if not repo.registrar(grupo_id, r.alumno_id, lista.fecha, r.estado):
+                    raise NoEncontradoError(
+                        f"El alumno {r.alumno_id} no tiene inscripción activa en el grupo")
+        return ListaRegistrada(grupo_id=grupo_id, fecha=lista.fecha,
+                               registradas=len(lista.registros))
+
+    def asistencia_de_grupo(self, profesor: Profesor, grupo_id: int,
+                            fecha: date) -> list[AsistenciaDelGrupo]:
+        with self._bd.transaccion(profesor) as cur:
+            if not RepositorioProfesor(cur).grupo_es_suyo(grupo_id, profesor.profesor_id):
+                raise NoEncontradoError(GRUPO_AJENO)
+            filas = RepositorioAsistencias(cur).del_grupo(profesor.profesor_id, grupo_id, fecha)
+        return [AsistenciaDelGrupo(**f) for f in filas]
 
     def crear_tarea(self, profesor: Profesor, grupo_id: int, datos: TareaNueva) -> Tarea:
         with self._bd.transaccion(profesor) as cur:
