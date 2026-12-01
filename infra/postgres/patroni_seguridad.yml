@@ -24,8 +24,8 @@ postgresql:
   pg_hba:
     - local all postgres peer
     - host all sigaf_dba 127.0.0.1/32 scram-sha-256
-    - hostssl replication sigaf_replicador 192.168.0.0/16 scram-sha-256
-    - hostssl replication sigaf_replicador 10.8.0.0/24 scram-sha-256
+    - hostssl replication sigaf_replicador 192.168.77.0/24 scram-sha-256
+    # Por la VPN: solo la IP del nodo remoto, p. ej. <IP VPN>/32 (D18)
     - hostssl all sigaf_api_svc 0.0.0.0/0 scram-sha-256
     - hostssl all sigaf_etl_svc 0.0.0.0/0 scram-sha-256
     - hostssl all sigaf_dba 0.0.0.0/0 scram-sha-256

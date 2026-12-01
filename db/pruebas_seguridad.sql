@@ -72,16 +72,19 @@ BEGIN
     RAISE NOTICE 'S3 OK: seudónimo HMAC de 64 caracteres, depende de la llave';
 END $$;
 
--- S4. API: no lee datos personales directo, pero sí por la función del profesor
+-- S4. API: no lee datos personales directo, solo por funciones
+--     (fn_alumnos_de_profesor y, desde 08, fn_datos_alumno para el administrador)
 DO $$
 BEGIN
     ASSERT NOT pg_temp.puede('sigaf_api', 'SELECT * FROM sigaf.alumno_datos_personales'),
         'la API leyó datos personales directo';
     ASSERT pg_temp.puede('sigaf_api', 'SELECT * FROM sigaf.fn_alumnos_de_profesor(1)'),
         'la API no pudo usar la función del profesor';
-    ASSERT NOT pg_temp.puede('sigaf_api', 'SELECT * FROM sigaf.fn_datos_alumno(1)'),
-        'la API usó la función de administrador';
-    RAISE NOTICE 'S4 OK: la API solo ve nombres por fn_alumnos_de_profesor';
+    ASSERT pg_temp.puede('sigaf_api', 'SELECT * FROM sigaf.fn_datos_alumno(1)'),
+        'la API no pudo usar la función de administrador (¿se cargó 08?)';
+    ASSERT NOT pg_temp.puede('sigaf_etl', 'SELECT * FROM sigaf.fn_datos_alumno(1)'),
+        'el ETL usó la función de administrador';
+    RAISE NOTICE 'S4 OK: la API ve nombres solo por funciones; el ETL no';
 END $$;
 
 -- S5. El profesor solo ve alumnos de SUS grupos
@@ -184,6 +187,22 @@ BEGIN
         RAISE NOTICE 'S10a OK: éxito y motivo siempre cuadran';
     END;
     RAISE NOTICE 'S10b OK: la API registra accesos pero no puede leerlos, cambiarlos ni borrarlos';
+END $$;
+
+-- S11. D12: fn_datos_alumno se da al ROL sigaf_api, así que cualquier miembro
+--      del rol podría descifrar datos personales. Solo debe serlo sigaf_api_svc.
+DO $$
+DECLARE
+    miembros TEXT;
+BEGIN
+    SELECT string_agg(u.rolname, ', ' ORDER BY u.rolname) INTO miembros
+    FROM pg_auth_members m
+    JOIN pg_roles r ON r.oid = m.roleid
+    JOIN pg_roles u ON u.oid = m.member
+    WHERE r.rolname = 'sigaf_api';
+    ASSERT miembros = 'sigaf_api_svc',
+        format('sigaf_api tiene miembros inesperados: %s', coalesce(miembros, '(ninguno)'));
+    RAISE NOTICE 'S11 OK: el único miembro de sigaf_api es sigaf_api_svc';
 END $$;
 
 \echo '== Todas las pruebas de seguridad pasaron =='

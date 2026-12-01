@@ -337,11 +337,26 @@ def comunicacion(cur: psycopg.Cursor, ctx: Contexto, rng: random.Random, fake: F
         avisos,
     )
 
-    profesores = list(ctx.profesor_usuario.values())
-    for alumno_id, usuario_alumno, _ in rng.sample(ctx.alumnos, min(300, len(ctx.alumnos))):
-        cur.execute("INSERT INTO conversacion (tipo) VALUES ('directa') RETURNING conversacion_id")
+    # db/12: la directa guarda su pareja (una por alumno y profesor) y la API solo la
+    # permite si comparten un grupo activo; por eso el profe sale de un grupo del alumno
+    # (mismo centro, así el reparto la deja en el fragmento de los dos).
+    cur.execute(
+        "SELECT DISTINCT ON (i.alumno_id) i.alumno_id, g.profesor_id "
+        "FROM inscripcion i JOIN grupo g ON g.grupo_id = i.grupo_id "
+        "WHERE g.periodo_id = %s AND i.estado = 'activa' ORDER BY i.alumno_id, g.grupo_id",
+        (ctx.periodos["2026-AGO-DIC"],),
+    )
+    profe_de = dict(cur.fetchall())
+    con_profe = [a for a in ctx.alumnos if a[0] in profe_de]
+    for alumno_id, usuario_alumno, _ in rng.sample(con_profe, min(300, len(con_profe))):
+        profesor_id = profe_de[alumno_id]
+        usuario_prof = ctx.profesor_usuario[profesor_id]
+        cur.execute(
+            "INSERT INTO conversacion (tipo, alumno_id, profesor_id) VALUES ('directa', %s, %s) "
+            "RETURNING conversacion_id",
+            (alumno_id, profesor_id),
+        )
         conv = cur.fetchone()[0]
-        usuario_prof = rng.choice(profesores)
         cur.executemany(
             "INSERT INTO participante_conversacion (conversacion_id, usuario_id) VALUES (%s, %s)",
             [(conv, usuario_alumno), (conv, usuario_prof)],

@@ -11,6 +11,7 @@ class Sesion extends ChangeNotifier {
   final storage = const FlutterSecureStorage();
   bool lista = false;
   bool activa = false;
+  String? rol;
   Sesion(this.api, this.local) {
     api.onUnauthorized = salir;
   }
@@ -18,6 +19,7 @@ class Sesion extends ChangeNotifier {
     try {
       if (!demo) {
         api.token = await storage.read(key: 'sigaf_token');
+        rol = await storage.read(key: 'sigaf_rol');
         activa = api.token != null;
       }
     } finally {
@@ -34,8 +36,17 @@ class Sesion extends ChangeNotifier {
         'contrasena': clave,
       });
       final token = r['access_token'] as String;
+      rol = r['rol'] as String?;
       await storage.write(key: 'sigaf_token', value: token);
+      await storage.write(key: 'sigaf_rol', value: rol);
       api.token = token;
+    } else {
+      final c = correo.toLowerCase();
+      rol = c.contains('admin')
+          ? 'administrador'
+          : c.contains('profe')
+          ? 'profesor'
+          : demoRol;
     }
     activa = true;
     notifyListeners();
@@ -43,9 +54,11 @@ class Sesion extends ChangeNotifier {
 
   Future<void> salir() async {
     api.token = null;
+    rol = null;
     activa = false;
     notifyListeners();
     await storage.delete(key: 'sigaf_token');
+    await storage.delete(key: 'sigaf_rol');
     await local.limpiar();
   }
 }
