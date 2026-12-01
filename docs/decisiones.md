@@ -24,7 +24,7 @@ redactar (Lineamientos 5.1 a 5.3); queda en `docs/bitacora_ia.md`.
 | 2026-11-24 | #9 | **D9.** Alta disponibilidad con Patroni + etcd + HAProxy (en lugar de promover a mano o CockroachDB). | Failover automático y una puerta fija para la API. | etcd es un solo contenedor: si cae, Patroni no puede elegir nuevo primario. | Álvaro |
 | 2026-11-22 | #11 | **D10.** Controles principales: roles con mínimo privilegio y seudonimización + cifrado (matrícula con HMAC, nombre cifrado, bcrypt). TLS obligatorio entre nodos y desde la API. | Son los que atacan los riesgos principales (alterar calificaciones, fuga de datos). | La llave HMAC vive fuera de la base. | Equipo |
 | 2026-11-25 | #7 | **D11.** El enrutador busca a un alumno o grupo **en ambos fragmentos** y usa el que responda. | No confía en un dato del cliente ni obliga a cambiar los ids. | Doble consulta; si un fragmento está caído no se sabe si el dato está ahí. | Equipo |
-| 2026-11-25 | #7 | **D12.** `fn_datos_alumno`: función `SECURITY DEFINER`, `EXECUTE` solo a `sigaf_api_svc`, `search_path` fijo, sin `PUBLIC`. | La API nunca toca la tabla de datos personales. | Requiere `db/08` (Ricardo); sin él la ruta responde 500. | Equipo |
+| 2026-11-25 | #7 | **D12.** `fn_datos_alumno`: función `SECURITY DEFINER`, `EXECUTE` al rol `sigaf_api` (hoy su único miembro es `sigaf_api_svc`; lo comprueba S11), `search_path` fijo, sin `PUBLIC`. | La API nunca toca la tabla de datos personales. | Requiere `db/08` (Ricardo); sin él la ruta responde 500. | Equipo |
 | 2026-11-25 | #26 | **D13.** Monitoreo con script + CSV + Matplotlib; respaldos `pg_dump` por fragmento desde la réplica, con TLS y usuario de solo lectura. | Pocos recursos y fácil de restaurar (ver `docs/monitoreo_respaldos.md`). | No hay alertas automáticas; el respaldo es lógico, no incremental. | Álvaro |
 | 2026-11-26 | #28 | **D14.** La API en Docker valida el certificado de la base con `verify-ca` vía HAProxy y solo recibe `ca.crt`; escucha en `127.0.0.1:8000`. | HAProxy no está en el certificado (verify-full fallaría) y la API no necesita la llave de la CA. | Solo se entra desde la misma PC; el HTTPS de la API lo hacen Salva/Kevin. | Álvaro |
 | 2026-11-21 | — | **D15.** Repositorio público en la organización AulaFlow. | GitHub Free solo protege `main` en repos públicos. | No se suben secretos ni datos reales (solo sintéticos, `.env` fuera). | Equipo |
@@ -87,7 +87,7 @@ redactar (Lineamientos 5.1 a 5.3); queda en `docs/bitacora_ia.md`.
 - **Justificación (borrador):** son solo dos fragmentos, así que preguntar a los dos cuesta poco y no depende de nada que mande el cliente.
 
 ### D12. `fn_datos_alumno` con `SECURITY DEFINER`
-- **Alternativas:** `GRANT` directo a la API (podría leer toda la tabla); usuario aparte (dos credenciales en el mismo proceso, aísla menos de lo que parece).
+- **Alternativas:** `GRANT` directo a la API (podría leer toda la tabla); usuario aparte (dos credenciales en el mismo proceso, aísla menos de lo que parece); `EXECUTE` directo al usuario `sigaf_api_svc` en vez del rol (sería el único `GRANT` a un usuario en todo el esquema).
 - **Justificación (borrador):** la API solo puede pedir lo que la función devuelve; aunque roben su usuario no pueden leer la tabla completa.
 
 ### D13. Monitoreo y respaldos (#26)
