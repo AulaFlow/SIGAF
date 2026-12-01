@@ -254,7 +254,7 @@ END $$;
 -- P12. Fragmentación derivada: entrega y asistencia heredan el centro de su inscripción
 DO $$
 BEGIN
-    INSERT INTO asistencia (inscripcion_id, fecha, estado) VALUES (1, current_date, 'presente');
+    INSERT INTO asistencia (inscripcion_id, fecha, estado) VALUES (1, (now() AT TIME ZONE 'America/Mexico_City')::date, 'presente');
     ASSERT NOT EXISTS (
         SELECT 1 FROM entrega e JOIN inscripcion i USING (inscripcion_id)
         WHERE e.centro_academico_id IS DISTINCT FROM i.centro_academico_id), 'entrega con otro centro';
