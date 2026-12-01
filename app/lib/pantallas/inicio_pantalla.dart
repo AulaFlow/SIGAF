@@ -7,6 +7,7 @@ import '../servicios/sesion.dart';
 import '../widgets/estado.dart';
 import 'lista_pantalla.dart';
 import 'examenes/examenes_alumno_pantalla.dart';
+import 'tareas/tareas_pantalla.dart';
 
 const azul = Color(0xFF4F46E5);
 const oscuro = Color(0xFF0F172A);
@@ -27,7 +28,7 @@ class _InicioState extends State<InicioPantalla> {
   int index = 0;
   int revision = 0;
 
-  static const labels = ['Inicio', 'Boleta', 'Pendientes', 'Exámenes'];
+  static const labels = ['Inicio', 'Boleta', 'Tareas', 'Exámenes'];
 
   static const icons = [
     Icons.dashboard_rounded,
@@ -292,10 +293,7 @@ class _InicioState extends State<InicioPantalla> {
             break;
 
           case 2:
-            pagina = ListaPantalla(
-              key: ValueKey('pendientes-$revision'),
-              boleta: false,
-            );
+            pagina = TareasPantalla(key: ValueKey('tareas-$revision'));
             break;
 
           case 3:
