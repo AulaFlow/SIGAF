@@ -13,6 +13,11 @@ la jerarquía de la excepción (su MRO), de la clase más específica a la más 
 Ejemplo: InscripcionDuplicadaError -> RegistroDuplicadoError -> ReglaDeNegocioError:
 se usa la primera que esté en la tabla. Si mañana alguien crea una subclase nueva,
 hereda el código de su padre sin tocar este archivo.
+
+Los errores de validación de FastAPI (422: tipo equivocado, campo faltante o de más)
+también usan esta forma, con "campos" = [{"campo", "motivo"}]. El formato propio de
+FastAPI ({"detail": [...]}) regresa en "input" lo que mandó el cliente, contraseña
+incluida; aquí nunca se regresa el valor recibido.
 """
 
 from __future__ import annotations
@@ -21,6 +26,7 @@ import logging
 from dataclasses import dataclass
 
 from fastapi import FastAPI, Request, status
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from .dominio.excepciones import (
@@ -41,6 +47,7 @@ log = logging.getLogger("sigaf.api")
 
 MENSAJE_INTERNO = "Ocurrió un error inesperado; intenta de nuevo más tarde"
 MENSAJE_NO_DISPONIBLE = "El servicio no está disponible por el momento; intenta más tarde"
+MENSAJE_VALIDACION = "Los datos enviados no son válidos; revisa los campos marcados"
 
 
 @dataclass(frozen=True)
@@ -96,6 +103,25 @@ async def manejar_error_de_negocio(request: Request, exc: Exception) -> JSONResp
                         headers=dict(t.encabezados) or None)
 
 
+def campos_invalidos(exc: RequestValidationError) -> list[dict[str, str]]:
+    """Solo dónde falló y por qué. Se descartan "input" y "ctx" (traen lo que mandó
+    el cliente) y el prefijo "body" de la ubicación, que no le dice nada a la app."""
+    campos = []
+    for detalle in exc.errors():
+        ubicacion = [str(parte) for parte in detalle.get("loc", ()) if parte != "body"]
+        campos.append({"campo": ".".join(ubicacion) or "cuerpo",
+                       "motivo": str(detalle.get("msg", "Valor inválido"))})
+    return campos
+
+
+async def manejar_validacion(request: Request, exc: Exception) -> JSONResponse:
+    if not isinstance(exc, RequestValidationError):   # solo se registra para ese tipo
+        return await manejar_error_inesperado(request, exc)
+    return JSONResponse(status_code=422,
+                        content={**cuerpo("dato_invalido", MENSAJE_VALIDACION),
+                                 "campos": campos_invalidos(exc)})
+
+
 async def manejar_error_inesperado(request: Request, exc: Exception) -> JSONResponse:
     """Cualquier otra excepción (bug, base caída, permiso de la base...): 500 genérico.
 
@@ -109,4 +135,5 @@ async def manejar_error_inesperado(request: Request, exc: Exception) -> JSONResp
 
 def registrar_manejadores(app: FastAPI) -> None:
     app.add_exception_handler(SigafError, manejar_error_de_negocio)
+    app.add_exception_handler(RequestValidationError, manejar_validacion)
     app.add_exception_handler(Exception, manejar_error_inesperado)
