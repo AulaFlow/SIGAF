@@ -103,14 +103,16 @@ postgresql:
     - host all sigaf_dba 127.0.0.1/32 scram-sha-256
     # Patroni revisa su propia réplica por 127.0.0.1 (también con TLS)
     - hostssl replication sigaf_replicador 127.0.0.1/32 scram-sha-256
-    - hostssl replication sigaf_replicador 192.168.0.0/16 scram-sha-256
+    # Solo la red de Docker del compose (issue #43, D19); antes 192.168.0.0/16
+    # también cubría la LAN.
+    - hostssl replication sigaf_replicador 192.168.77.0/24 scram-sha-256
     # Réplica remota por la VPN: solo la IP de Fedora (D18)
     ${HBA_VPN}
     - hostssl all sigaf_api_svc 0.0.0.0/0 scram-sha-256
     - hostssl all sigaf_etl_svc 0.0.0.0/0 scram-sha-256
     - hostssl all sigaf_dba 0.0.0.0/0 scram-sha-256
     # Respaldos (issue #26): solo desde la red de Docker/LAN y solo con TLS
-    - hostssl all sigaf_respaldo 192.168.0.0/16 scram-sha-256
+    - hostssl all sigaf_respaldo 192.168.77.0/24 scram-sha-256
     - hostnossl all all 0.0.0.0/0 reject
     - host all all 0.0.0.0/0 reject
 YAML
