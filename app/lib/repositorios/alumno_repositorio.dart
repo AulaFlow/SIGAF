@@ -9,6 +9,7 @@ abstract class AlumnoRepositorio {
   Future<Map<String, dynamic>> datos();
   Future<Resultado> boleta();
   Future<Resultado> pendientes();
+  Future<Resultado> entregas();
   Future<Map<String, dynamic>> entregar(
     String id,
     Map<String, dynamic> archivo,
