@@ -58,7 +58,14 @@
             "description": "Correo o contraseña incorrectos (siempre el mismo mensaje)"
           },
           "422": {
-            "description": "Correo o contraseña con formato inválido"
+            "description": "Correo o contraseña con formato inválido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDeValidacion"
+                }
+              }
+            }
           }
         }
       }
@@ -87,6 +94,16 @@
           },
           "403": {
             "description": "Tu rol no tiene permiso para esta operación"
+          },
+          "422": {
+            "description": "Datos con formato inválido (campos marcados en 'campos')",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDeValidacion"
+                }
+              }
+            }
           },
           "404": {
             "description": "No existe o no es tuyo (no se revela cuál de los dos)"
@@ -127,6 +144,16 @@
           },
           "403": {
             "description": "Tu rol no tiene permiso para esta operación"
+          },
+          "422": {
+            "description": "Datos con formato inválido (campos marcados en 'campos')",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDeValidacion"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -164,6 +191,16 @@
           },
           "403": {
             "description": "Tu rol no tiene permiso para esta operación"
+          },
+          "422": {
+            "description": "Datos con formato inválido (campos marcados en 'campos')",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDeValidacion"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -171,6 +208,265 @@
             "HTTPBearer": []
           }
         ]
+      }
+    },
+    "/alumno/tareas/{tarea_id}": {
+      "get": {
+        "tags": [
+          "alumno"
+        ],
+        "summary": "Una de mis tareas",
+        "description": "Descripción completa de la tarea y, si ya la entregó, su entrega y calificación.",
+        "operationId": "tarea_alumno_tareas__tarea_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tarea_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "exclusiveMinimum": 0,
+              "title": "Tarea Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TareaDelAlumno"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin token o token inválido (inicia sesión en /auth/login)"
+          },
+          "403": {
+            "description": "Tu rol no tiene permiso para esta operación"
+          },
+          "422": {
+            "description": "Datos con formato inválido (campos marcados en 'campos')",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDeValidacion"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo (no se revela cuál de los dos)"
+          }
+        }
+      }
+    },
+    "/alumno/entregas": {
+      "get": {
+        "tags": [
+          "alumno"
+        ],
+        "summary": "Mis entregas",
+        "description": "Tareas que ya entregué, con su estado y calificación (de la más reciente).",
+        "operationId": "mis_entregas_alumno_entregas_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/EntregaDelAlumno"
+                  },
+                  "type": "array",
+                  "title": "Response Mis Entregas Alumno Entregas Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin token o token inválido (inicia sesión en /auth/login)"
+          },
+          "403": {
+            "description": "Tu rol no tiene permiso para esta operación"
+          },
+          "422": {
+            "description": "Datos con formato inválido (campos marcados en 'campos')",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDeValidacion"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/alumno/asistencias": {
+      "get": {
+        "tags": [
+          "alumno"
+        ],
+        "summary": "Mis asistencias",
+        "description": "Cada día registrado por materia y el porcentaje de asistencia de esa materia.",
+        "operationId": "mis_asistencias_alumno_asistencias_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AsistenciaDelAlumno"
+                  },
+                  "type": "array",
+                  "title": "Response Mis Asistencias Alumno Asistencias Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin token o token inválido (inicia sesión en /auth/login)"
+          },
+          "403": {
+            "description": "Tu rol no tiene permiso para esta operación"
+          },
+          "422": {
+            "description": "Datos con formato inválido (campos marcados en 'campos')",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDeValidacion"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/alumno/materias": {
+      "get": {
+        "tags": [
+          "alumno"
+        ],
+        "summary": "Mis materias",
+        "description": "Materias inscritas del alumno, con el profe que la imparte y su horario.",
+        "operationId": "mis_materias_alumno_materias_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MateriaInscrita"
+                  },
+                  "type": "array",
+                  "title": "Response Mis Materias Alumno Materias Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin token o token inválido (inicia sesión en /auth/login)"
+          },
+          "403": {
+            "description": "Tu rol no tiene permiso para esta operación"
+          },
+          "422": {
+            "description": "Datos con formato inválido (campos marcados en 'campos')",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDeValidacion"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/alumno/profesores/{profesor_id}": {
+      "get": {
+        "tags": [
+          "alumno"
+        ],
+        "summary": "Perfil de uno de mis profes",
+        "description": "Nombre, correo, centro y las materias que llevo con él. Solo de profes que me dan\nclase (404 si no). tiene_foto es false por ahora: la app muestra sus iniciales.",
+        "operationId": "perfil_de_profesor_alumno_profesores__profesor_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "profesor_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "exclusiveMinimum": 0,
+              "title": "Profesor Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PerfilDeProfesor"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin token o token inválido (inicia sesión en /auth/login)"
+          },
+          "403": {
+            "description": "Tu rol no tiene permiso para esta operación"
+          },
+          "422": {
+            "description": "Datos con formato inválido (campos marcados en 'campos')",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDeValidacion"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo (no se revela cuál de los dos)"
+          }
+        }
       }
     },
     "/alumno/situacion": {
@@ -197,6 +493,16 @@
           },
           "403": {
             "description": "Tu rol no tiene permiso para esta operación"
+          },
+          "422": {
+            "description": "Datos con formato inválido (campos marcados en 'campos')",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDeValidacion"
+                }
+              }
+            }
           },
           "404": {
             "description": "No existe o no es tuyo (no se revela cuál de los dos)"
@@ -262,21 +568,99 @@
           "403": {
             "description": "Tu rol no tiene permiso para esta operación"
           },
+          "422": {
+            "description": "Datos con formato inválido (campos marcados en 'campos')",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDeValidacion"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo (no se revela cuál de los dos)"
+          },
+          "409": {
+            "description": "Regla de negocio: duplicado o entrega fuera de tiempo"
+          }
+        }
+      }
+    },
+    "/alumno/tareas/{tarea_id}/entregas/archivo": {
+      "post": {
+        "tags": [
+          "alumno"
+        ],
+        "summary": "Entregar una tarea con su archivo",
+        "description": "multipart/form-data con el campo \"archivo\" (#29). El tipo se revisa por el\ncontenido, no por el nombre; el nombre en el servidor lo pone la API.\nLa fecha la pone la base: pasado el margen de la tarea se rechaza (409).",
+        "operationId": "entregar_con_archivo_alumno_tareas__tarea_id__entregas_archivo_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tarea_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "exclusiveMinimum": 0,
+              "title": "Tarea Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_entregar_con_archivo_alumno_tareas__tarea_id__entregas_archivo_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntregaRegistrada"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin token o token inválido (inicia sesión en /auth/login)"
+          },
+          "403": {
+            "description": "Tu rol no tiene permiso para esta operación"
+          },
+          "422": {
+            "description": "Datos con formato inválido (campos marcados en 'campos')",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDeValidacion"
+                }
+              }
+            }
+          },
           "404": {
             "description": "No existe o no es tuyo (no se revela cuál de los dos)"
           },
           "409": {
             "description": "Regla de negocio: duplicado o entrega fuera de tiempo"
           },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
+          "413": {
+            "description": "El archivo pasa de 50 MB"
+          },
+          "415": {
+            "description": "El archivo no es JPEG, PNG ni PDF (se revisa su contenido)"
           }
         }
       }
@@ -316,21 +700,21 @@
           "403": {
             "description": "Tu rol no tiene permiso para esta operación"
           },
+          "422": {
+            "description": "Datos con formato inválido (campos marcados en 'campos')",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDeValidacion"
+                }
+              }
+            }
+          },
           "404": {
             "description": "No existe o no es tuyo (no se revela cuál de los dos)"
           },
           "409": {
             "description": "Regla de negocio: duplicado o entrega fuera de tiempo"
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
           }
         },
         "security": [
@@ -369,6 +753,16 @@
           "403": {
             "description": "Tu rol no tiene permiso para esta operación"
           },
+          "422": {
+            "description": "Datos con formato inválido (campos marcados en 'campos')",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDeValidacion"
+                }
+              }
+            }
+          },
           "503": {
             "description": "La base de análisis (MongoDB) no responde"
           }
@@ -378,6 +772,256 @@
             "HTTPBearer": []
           }
         ]
+      }
+    },
+    "/alumno/examenes": {
+      "get": {
+        "tags": [
+          "alumno"
+        ],
+        "summary": "Mis exámenes",
+        "description": "Exámenes de mis grupos: próximo, abierto o cerrado (con la hora del servidor) y mi\npuntaje si ya lo envié.",
+        "operationId": "mis_examenes_alumno_examenes_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ExamenDelAlumno"
+                  },
+                  "type": "array",
+                  "title": "Response Mis Examenes Alumno Examenes Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin token o token inválido (inicia sesión en /auth/login)"
+          },
+          "403": {
+            "description": "Tu rol no tiene permiso para esta operación"
+          },
+          "422": {
+            "description": "Datos con formato inválido (campos marcados en 'campos')",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDeValidacion"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/alumno/examenes/{examen_id}": {
+      "get": {
+        "tags": [
+          "alumno"
+        ],
+        "summary": "Ver un examen",
+        "description": "En línea: abierto y sin enviar, preguntas sin las correctas; enviado, con las\ncorrectas, mis casillas y si acerté; próximo o cerrado sin contestar, sin preguntas.\nDe archivo: el archivo del profe desde que abre y mi entrega con su calificación.",
+        "operationId": "examen_alumno_examenes__examen_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "examen_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "exclusiveMinimum": 0,
+              "title": "Examen Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetalleDeExamen"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin token o token inválido (inicia sesión en /auth/login)"
+          },
+          "403": {
+            "description": "Tu rol no tiene permiso para esta operación"
+          },
+          "422": {
+            "description": "Datos con formato inválido (campos marcados en 'campos')",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDeValidacion"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo (no se revela cuál de los dos)"
+          }
+        }
+      }
+    },
+    "/alumno/examenes/{examen_id}/intento": {
+      "post": {
+        "tags": [
+          "alumno"
+        ],
+        "summary": "Contestar un examen",
+        "description": "Solo en línea. Un intento: se envía de una vez y regresa el puntaje (0-10) con las\ncorrectas. Cada pregunta vale si marco exactamente sus correctas. 409 si ya lo\ncontesté, no está abierto o es de archivo.",
+        "operationId": "contestar_examen_alumno_examenes__examen_id__intento_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "examen_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "exclusiveMinimum": 0,
+              "title": "Examen Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IntentoNuevo"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetalleDeExamen"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin token o token inválido (inicia sesión en /auth/login)"
+          },
+          "403": {
+            "description": "Tu rol no tiene permiso para esta operación"
+          },
+          "422": {
+            "description": "Datos con formato inválido (campos marcados en 'campos')",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDeValidacion"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo (no se revela cuál de los dos)"
+          },
+          "409": {
+            "description": "Regla de negocio: duplicado o entrega fuera de tiempo"
+          }
+        }
+      }
+    },
+    "/alumno/examenes/{examen_id}/entrega": {
+      "post": {
+        "tags": [
+          "alumno"
+        ],
+        "summary": "Entregar un examen de archivo",
+        "description": "Solo de archivo, una vez y dentro de la ventana (la hora la pone la base). 409 si ya\nlo entregué, no está abierto o es en línea.",
+        "operationId": "entregar_examen_alumno_examenes__examen_id__entrega_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "examen_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "exclusiveMinimum": 0,
+              "title": "Examen Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArchivoNuevo"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntregaDeExamen"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin token o token inválido (inicia sesión en /auth/login)"
+          },
+          "403": {
+            "description": "Tu rol no tiene permiso para esta operación"
+          },
+          "422": {
+            "description": "Datos con formato inválido (campos marcados en 'campos')",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDeValidacion"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo (no se revela cuál de los dos)"
+          },
+          "409": {
+            "description": "Regla de negocio: duplicado o entrega fuera de tiempo"
+          }
+        }
       }
     },
     "/profesor/grupos": {
@@ -408,6 +1052,16 @@
           },
           "403": {
             "description": "Tu rol no tiene permiso para esta operación"
+          },
+          "422": {
+            "description": "Datos con formato inválido (campos marcados en 'campos')",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDeValidacion"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -464,23 +1118,84 @@
           "403": {
             "description": "Tu rol no tiene permiso para esta operación"
           },
-          "404": {
-            "description": "No existe o no es tuyo (no se revela cuál de los dos)"
-          },
           "422": {
-            "description": "Validation Error",
+            "description": "Datos con formato inválido (campos marcados en 'campos')",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorDeValidacion"
                 }
               }
             }
+          },
+          "404": {
+            "description": "No existe o no es tuyo (no se revela cuál de los dos)"
           }
         }
       }
     },
     "/profesor/grupos/{grupo_id}/tareas": {
+      "get": {
+        "tags": [
+          "profesor"
+        ],
+        "summary": "Tareas de mi grupo",
+        "description": "Tareas del grupo, de la más reciente a la más vieja, con entregas y sin calificar.",
+        "operationId": "tareas_de_grupo_profesor_grupos__grupo_id__tareas_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "grupo_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "exclusiveMinimum": 0,
+              "title": "Grupo Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TareaDelGrupo"
+                  },
+                  "title": "Response Tareas De Grupo Profesor Grupos  Grupo Id  Tareas Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin token o token inválido (inicia sesión en /auth/login)"
+          },
+          "403": {
+            "description": "Tu rol no tiene permiso para esta operación"
+          },
+          "422": {
+            "description": "Datos con formato inválido (campos marcados en 'campos')",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDeValidacion"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo (no se revela cuál de los dos)"
+          }
+        }
+      },
       "post": {
         "tags": [
           "profesor"
@@ -533,18 +1248,221 @@
           "403": {
             "description": "Tu rol no tiene permiso para esta operación"
           },
-          "404": {
-            "description": "No existe o no es tuyo (no se revela cuál de los dos)"
-          },
           "422": {
-            "description": "Validation Error",
+            "description": "Datos con formato inválido (campos marcados en 'campos')",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorDeValidacion"
                 }
               }
             }
+          },
+          "404": {
+            "description": "No existe o no es tuyo (no se revela cuál de los dos)"
+          }
+        }
+      }
+    },
+    "/profesor/tareas/{tarea_id}/entregas": {
+      "get": {
+        "tags": [
+          "profesor"
+        ],
+        "summary": "Entregas de una tarea",
+        "description": "Quién entregó, cuándo, si fue tardía y su calificación. El entrega_id es el\nque se usa para calificar.",
+        "operationId": "entregas_de_tarea_profesor_tareas__tarea_id__entregas_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tarea_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "exclusiveMinimum": 0,
+              "title": "Tarea Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EntregaDeTarea"
+                  },
+                  "title": "Response Entregas De Tarea Profesor Tareas  Tarea Id  Entregas Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin token o token inválido (inicia sesión en /auth/login)"
+          },
+          "403": {
+            "description": "Tu rol no tiene permiso para esta operación"
+          },
+          "422": {
+            "description": "Datos con formato inválido (campos marcados en 'campos')",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDeValidacion"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo (no se revela cuál de los dos)"
+          }
+        }
+      }
+    },
+    "/profesor/grupos/{grupo_id}/asistencias": {
+      "put": {
+        "tags": [
+          "profesor"
+        ],
+        "summary": "Pasar lista",
+        "description": "Estado de cada alumno ese día. Si ya había lista ese día, se corrige.\nTodo o nada: si un alumno no está inscrito en el grupo, no se guarda nada (404).",
+        "operationId": "pasar_lista_profesor_grupos__grupo_id__asistencias_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "grupo_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "exclusiveMinimum": 0,
+              "title": "Grupo Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ListaDeAsistencia"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListaRegistrada"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin token o token inválido (inicia sesión en /auth/login)"
+          },
+          "403": {
+            "description": "Tu rol no tiene permiso para esta operación"
+          },
+          "422": {
+            "description": "Datos con formato inválido (campos marcados en 'campos')",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDeValidacion"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo (no se revela cuál de los dos)"
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "profesor"
+        ],
+        "summary": "Lista de asistencia de un día",
+        "description": "Los alumnos del grupo con su estado en esa fecha (?fecha=AAAA-MM-DD); null si falta.",
+        "operationId": "asistencia_de_grupo_profesor_grupos__grupo_id__asistencias_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "grupo_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "exclusiveMinimum": 0,
+              "title": "Grupo Id"
+            }
+          },
+          {
+            "name": "fecha",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Fecha"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AsistenciaDelGrupo"
+                  },
+                  "title": "Response Asistencia De Grupo Profesor Grupos  Grupo Id  Asistencias Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin token o token inválido (inicia sesión en /auth/login)"
+          },
+          "403": {
+            "description": "Tu rol no tiene permiso para esta operación"
+          },
+          "422": {
+            "description": "Datos con formato inválido (campos marcados en 'campos')",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDeValidacion"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo (no se revela cuál de los dos)"
           }
         }
       }
@@ -602,18 +1520,75 @@
           "403": {
             "description": "Tu rol no tiene permiso para esta operación"
           },
-          "404": {
-            "description": "No existe o no es tuyo (no se revela cuál de los dos)"
-          },
           "422": {
-            "description": "Validation Error",
+            "description": "Datos con formato inválido (campos marcados en 'campos')",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorDeValidacion"
                 }
               }
             }
+          },
+          "404": {
+            "description": "No existe o no es tuyo (no se revela cuál de los dos)"
+          }
+        }
+      }
+    },
+    "/profesor/entregas/{entrega_id}/archivo": {
+      "get": {
+        "tags": [
+          "profesor"
+        ],
+        "summary": "Ver el archivo de una entrega",
+        "description": "Solo el profesor del grupo (#29). 404 igual si no existe, si es de otro grupo o si\nla entrega no tiene archivo. \"inline\" para que la app o el navegador lo muestren.",
+        "operationId": "archivo_de_entrega_profesor_entregas__entrega_id__archivo_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "entrega_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "exclusiveMinimum": 0,
+              "title": "Entrega Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "El archivo que subió el alumno",
+            "content": {
+              "image/jpeg": {},
+              "image/png": {},
+              "application/pdf": {}
+            }
+          },
+          "401": {
+            "description": "Sin token o token inválido (inicia sesión en /auth/login)"
+          },
+          "403": {
+            "description": "Tu rol no tiene permiso para esta operación"
+          },
+          "422": {
+            "description": "Datos con formato inválido (campos marcados en 'campos')",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDeValidacion"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo (no se revela cuál de los dos)"
           }
         }
       }
@@ -653,21 +1628,21 @@
           "403": {
             "description": "Tu rol no tiene permiso para esta operación"
           },
+          "422": {
+            "description": "Datos con formato inválido (campos marcados en 'campos')",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDeValidacion"
+                }
+              }
+            }
+          },
           "404": {
             "description": "No existe o no es tuyo (no se revela cuál de los dos)"
           },
           "409": {
             "description": "Regla de negocio: duplicado o entrega fuera de tiempo"
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
           }
         },
         "security": [
@@ -724,21 +1699,283 @@
           "403": {
             "description": "Tu rol no tiene permiso para esta operación"
           },
+          "422": {
+            "description": "Datos con formato inválido (campos marcados en 'campos')",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDeValidacion"
+                }
+              }
+            }
+          },
           "404": {
             "description": "No existe o no es tuyo (no se revela cuál de los dos)"
           },
           "503": {
             "description": "La base de análisis (MongoDB) no responde"
-          },
-          "422": {
-            "description": "Validation Error",
+          }
+        }
+      }
+    },
+    "/profesor/grupos/{grupo_id}/examenes": {
+      "post": {
+        "tags": [
+          "profesor"
+        ],
+        "summary": "Crear un examen",
+        "description": "tipo en_linea: preguntas con 2 a 6 opciones y al menos una correcta (si hay varias,\nel alumno tiene que marcar exactamente esas). tipo archivo: el archivo ya subido y sin\npreguntas. Un solo intento o entrega por alumno. Se guarda todo o nada.",
+        "operationId": "crear_examen_profesor_grupos__grupo_id__examenes_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "grupo_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "exclusiveMinimum": 0,
+              "title": "Grupo Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExamenNuevo"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ExamenCreado"
                 }
               }
             }
+          },
+          "401": {
+            "description": "Sin token o token inválido (inicia sesión en /auth/login)"
+          },
+          "403": {
+            "description": "Tu rol no tiene permiso para esta operación"
+          },
+          "422": {
+            "description": "Datos con formato inválido (campos marcados en 'campos')",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDeValidacion"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo (no se revela cuál de los dos)"
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "profesor"
+        ],
+        "summary": "Exámenes de mi grupo",
+        "description": "Del más reciente al más viejo, con cuántos lo enviaron, cuántas entregas de archivo\nfaltan por calificar y el promedio.",
+        "operationId": "examenes_de_grupo_profesor_grupos__grupo_id__examenes_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "grupo_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "exclusiveMinimum": 0,
+              "title": "Grupo Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ExamenDelGrupo"
+                  },
+                  "title": "Response Examenes De Grupo Profesor Grupos  Grupo Id  Examenes Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin token o token inválido (inicia sesión en /auth/login)"
+          },
+          "403": {
+            "description": "Tu rol no tiene permiso para esta operación"
+          },
+          "422": {
+            "description": "Datos con formato inválido (campos marcados en 'campos')",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDeValidacion"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo (no se revela cuál de los dos)"
+          }
+        }
+      }
+    },
+    "/profesor/examenes/{examen_id}/resultados": {
+      "get": {
+        "tags": [
+          "profesor"
+        ],
+        "summary": "Resultados de un examen",
+        "description": "Todos los inscritos; enviado_en y puntaje en null si no lo contestó. En los de\narchivo trae entrega_examen_id (para calificar) y el archivo del alumno.",
+        "operationId": "resultados_de_examen_profesor_examenes__examen_id__resultados_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "examen_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "exclusiveMinimum": 0,
+              "title": "Examen Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ResultadoDeAlumno"
+                  },
+                  "title": "Response Resultados De Examen Profesor Examenes  Examen Id  Resultados Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin token o token inválido (inicia sesión en /auth/login)"
+          },
+          "403": {
+            "description": "Tu rol no tiene permiso para esta operación"
+          },
+          "422": {
+            "description": "Datos con formato inválido (campos marcados en 'campos')",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDeValidacion"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo (no se revela cuál de los dos)"
+          }
+        }
+      }
+    },
+    "/profesor/entregas-examen/{entrega_examen_id}/calificacion": {
+      "put": {
+        "tags": [
+          "profesor"
+        ],
+        "summary": "Calificar un examen de archivo",
+        "description": "Calificación 0-10 y retroalimentación. Se puede corregir después.",
+        "operationId": "calificar_examen_profesor_entregas_examen__entrega_examen_id__calificacion_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "entrega_examen_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "exclusiveMinimum": 0,
+              "title": "Entrega Examen Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CalificacionDeEntrega"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntregaDeExamenCalificada"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin token o token inválido (inicia sesión en /auth/login)"
+          },
+          "403": {
+            "description": "Tu rol no tiene permiso para esta operación"
+          },
+          "422": {
+            "description": "Datos con formato inválido (campos marcados en 'campos')",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDeValidacion"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo (no se revela cuál de los dos)"
           }
         }
       }
@@ -812,18 +2049,18 @@
           "403": {
             "description": "Tu rol no tiene permiso para esta operación"
           },
-          "503": {
-            "description": "La base de análisis (MongoDB) no responde"
-          },
           "422": {
-            "description": "Validation Error",
+            "description": "Datos con formato inválido (campos marcados en 'campos')",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorDeValidacion"
                 }
               }
             }
+          },
+          "503": {
+            "description": "La base de análisis (MongoDB) no responde"
           }
         }
       }
@@ -891,18 +2128,18 @@
           "403": {
             "description": "Tu rol no tiene permiso para esta operación"
           },
-          "503": {
-            "description": "La base de análisis (MongoDB) no responde"
-          },
           "422": {
-            "description": "Validation Error",
+            "description": "Datos con formato inválido (campos marcados en 'campos')",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorDeValidacion"
                 }
               }
             }
+          },
+          "503": {
+            "description": "La base de análisis (MongoDB) no responde"
           }
         }
       }
@@ -958,18 +2195,18 @@
           "403": {
             "description": "Tu rol no tiene permiso para esta operación"
           },
-          "503": {
-            "description": "La base de análisis (MongoDB) no responde"
-          },
           "422": {
-            "description": "Validation Error",
+            "description": "Datos con formato inválido (campos marcados en 'campos')",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorDeValidacion"
                 }
               }
             }
+          },
+          "503": {
+            "description": "La base de análisis (MongoDB) no responde"
           }
         }
       }
@@ -1009,21 +2246,21 @@
           "403": {
             "description": "Tu rol no tiene permiso para esta operación"
           },
+          "422": {
+            "description": "Datos con formato inválido (campos marcados en 'campos')",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDeValidacion"
+                }
+              }
+            }
+          },
           "404": {
             "description": "No existe o no es tuyo (no se revela cuál de los dos)"
           },
           "409": {
             "description": "Regla de negocio: duplicado o entrega fuera de tiempo"
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
           }
         },
         "security": [
@@ -1076,18 +2313,18 @@
           "403": {
             "description": "Tu rol no tiene permiso para esta operación"
           },
-          "404": {
-            "description": "No existe o no es tuyo (no se revela cuál de los dos)"
-          },
           "422": {
-            "description": "Validation Error",
+            "description": "Datos con formato inválido (campos marcados en 'campos')",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorDeValidacion"
                 }
               }
             }
+          },
+          "404": {
+            "description": "No existe o no es tuyo (no se revela cuál de los dos)"
           }
         }
       }
@@ -1168,6 +2405,183 @@
         ],
         "title": "AlumnoDelGrupo",
         "description": "Sin matrícula: en la base solo está su seudónimo, que no le sirve al profesor."
+      },
+      "ArchivoNuevo": {
+        "properties": {
+          "archivo_ruta": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9_.\\-/]+$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archivo Ruta"
+          },
+          "archivo_tamano_bytes": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 52428800.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archivo Tamano Bytes"
+          },
+          "archivo_tipo": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "pattern": "^[a-z]+/[a-z0-9.+\\-]+$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archivo Tipo"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ArchivoNuevo",
+        "description": "Metadatos de un archivo ya subido (mismas reglas que una entrega), obligatorio."
+      },
+      "ArchivoVisible": {
+        "properties": {
+          "archivo_ruta": {
+            "type": "string",
+            "title": "Archivo Ruta"
+          },
+          "archivo_tamano_bytes": {
+            "type": "integer",
+            "title": "Archivo Tamano Bytes"
+          },
+          "archivo_tipo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archivo Tipo"
+          }
+        },
+        "type": "object",
+        "required": [
+          "archivo_ruta",
+          "archivo_tamano_bytes",
+          "archivo_tipo"
+        ],
+        "title": "ArchivoVisible"
+      },
+      "AsistenciaDelAlumno": {
+        "properties": {
+          "materia": {
+            "type": "string",
+            "title": "Materia"
+          },
+          "fecha": {
+            "type": "string",
+            "format": "date",
+            "title": "Fecha"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "presente",
+              "falta",
+              "retardo",
+              "justificada"
+            ],
+            "title": "Estado"
+          },
+          "porcentaje_materia": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Porcentaje Materia"
+          }
+        },
+        "type": "object",
+        "required": [
+          "materia",
+          "fecha",
+          "estado",
+          "porcentaje_materia"
+        ],
+        "title": "AsistenciaDelAlumno"
+      },
+      "AsistenciaDelGrupo": {
+        "properties": {
+          "alumno_id": {
+            "type": "integer",
+            "title": "Alumno Id"
+          },
+          "nombre": {
+            "type": "string",
+            "title": "Nombre"
+          },
+          "apellidos": {
+            "type": "string",
+            "title": "Apellidos"
+          },
+          "estado": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "presente",
+                  "falta",
+                  "retardo",
+                  "justificada"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estado"
+          }
+        },
+        "type": "object",
+        "required": [
+          "alumno_id",
+          "nombre",
+          "apellidos",
+          "estado"
+        ],
+        "title": "AsistenciaDelGrupo",
+        "description": "Un alumno del grupo y su estado ese día (None: aún no se pasa lista)."
+      },
+      "Body_entregar_con_archivo_alumno_tareas__tarea_id__entregas_archivo_post": {
+        "properties": {
+          "archivo": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "Archivo",
+            "description": "Foto JPEG o PNG, o PDF; máximo 50 MB"
+          }
+        },
+        "type": "object",
+        "required": [
+          "archivo"
+        ],
+        "title": "Body_entregar_con_archivo_alumno_tareas__tarea_id__entregas_archivo_post"
       },
       "CalificacionDeEntrega": {
         "properties": {
@@ -1280,6 +2694,24 @@
         ],
         "title": "CalificacionRegistrada"
       },
+      "CampoInvalido": {
+        "properties": {
+          "campo": {
+            "type": "string",
+            "title": "Campo"
+          },
+          "motivo": {
+            "type": "string",
+            "title": "Motivo"
+          }
+        },
+        "type": "object",
+        "required": [
+          "campo",
+          "motivo"
+        ],
+        "title": "CampoInvalido"
+      },
       "DatosDeAlumno": {
         "properties": {
           "alumno_id": {
@@ -1308,6 +2740,118 @@
         ],
         "title": "DatosDeAlumno",
         "description": "Lo que regresa fn_datos_alumno (nombre y apellidos ya descifrados por la base)."
+      },
+      "DetalleDeExamen": {
+        "properties": {
+          "examen_id": {
+            "type": "integer",
+            "title": "Examen Id"
+          },
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "en_linea",
+              "archivo"
+            ],
+            "title": "Tipo"
+          },
+          "titulo": {
+            "type": "string",
+            "title": "Titulo"
+          },
+          "materia": {
+            "type": "string",
+            "title": "Materia"
+          },
+          "abre_en": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Abre En"
+          },
+          "cierra_en": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Cierra En"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "proximo",
+              "abierto",
+              "cerrado"
+            ],
+            "title": "Estado"
+          },
+          "enviado": {
+            "type": "boolean",
+            "title": "Enviado"
+          },
+          "puntaje": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Puntaje"
+          },
+          "instrucciones": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instrucciones"
+          },
+          "preguntas": {
+            "items": {
+              "$ref": "#/components/schemas/PreguntaVisible"
+            },
+            "type": "array",
+            "title": "Preguntas",
+            "default": []
+          },
+          "archivo": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ArchivoVisible"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mi_entrega": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EntregaDeExamen"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "examen_id",
+          "tipo",
+          "titulo",
+          "materia",
+          "abre_en",
+          "cierra_en",
+          "estado",
+          "enviado",
+          "puntaje",
+          "instrucciones"
+        ],
+        "title": "DetalleDeExamen",
+        "description": "En línea: preguntas sin correctas si está abierto y no ha enviado; con correctas y\nsus elecciones si ya envió; vacías si no ha abierto o cerró sin que contestara.\nArchivo: el archivo del profe desde que abre, y su entrega si ya la hizo."
       },
       "Distribucion": {
         "properties": {
@@ -1382,6 +2926,295 @@
           "retroalimentacion"
         ],
         "title": "EntregaCalificada"
+      },
+      "EntregaDeExamen": {
+        "properties": {
+          "entrega_examen_id": {
+            "type": "integer",
+            "title": "Entrega Examen Id"
+          },
+          "examen_id": {
+            "type": "integer",
+            "title": "Examen Id"
+          },
+          "entregada_en": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Entregada En"
+          },
+          "archivo_ruta": {
+            "type": "string",
+            "title": "Archivo Ruta"
+          },
+          "archivo_tamano_bytes": {
+            "type": "integer",
+            "title": "Archivo Tamano Bytes"
+          },
+          "archivo_tipo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archivo Tipo"
+          },
+          "calificacion": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Calificacion"
+          },
+          "retroalimentacion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retroalimentacion"
+          }
+        },
+        "type": "object",
+        "required": [
+          "entrega_examen_id",
+          "examen_id",
+          "entregada_en",
+          "archivo_ruta",
+          "archivo_tamano_bytes",
+          "archivo_tipo",
+          "calificacion",
+          "retroalimentacion"
+        ],
+        "title": "EntregaDeExamen"
+      },
+      "EntregaDeExamenCalificada": {
+        "properties": {
+          "entrega_examen_id": {
+            "type": "integer",
+            "title": "Entrega Examen Id"
+          },
+          "examen_id": {
+            "type": "integer",
+            "title": "Examen Id"
+          },
+          "calificacion": {
+            "type": "number",
+            "title": "Calificacion"
+          },
+          "retroalimentacion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retroalimentacion"
+          }
+        },
+        "type": "object",
+        "required": [
+          "entrega_examen_id",
+          "examen_id",
+          "calificacion",
+          "retroalimentacion"
+        ],
+        "title": "EntregaDeExamenCalificada"
+      },
+      "EntregaDeTarea": {
+        "properties": {
+          "entrega_id": {
+            "type": "integer",
+            "title": "Entrega Id"
+          },
+          "alumno_id": {
+            "type": "integer",
+            "title": "Alumno Id"
+          },
+          "nombre": {
+            "type": "string",
+            "title": "Nombre"
+          },
+          "apellidos": {
+            "type": "string",
+            "title": "Apellidos"
+          },
+          "entregada_en": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Entregada En"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "a_tiempo",
+              "tardia"
+            ],
+            "title": "Estado"
+          },
+          "archivo_ruta": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archivo Ruta"
+          },
+          "archivo_tipo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archivo Tipo"
+          },
+          "calificacion": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Calificacion"
+          },
+          "retroalimentacion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retroalimentacion"
+          }
+        },
+        "type": "object",
+        "required": [
+          "entrega_id",
+          "alumno_id",
+          "nombre",
+          "apellidos",
+          "entregada_en",
+          "estado",
+          "archivo_ruta",
+          "archivo_tipo",
+          "calificacion",
+          "retroalimentacion"
+        ],
+        "title": "EntregaDeTarea",
+        "description": "Una entrega vista por el profesor del grupo (nombre descifrado solo para él)."
+      },
+      "EntregaDelAlumno": {
+        "properties": {
+          "entrega_id": {
+            "type": "integer",
+            "title": "Entrega Id"
+          },
+          "tarea_id": {
+            "type": "integer",
+            "title": "Tarea Id"
+          },
+          "titulo": {
+            "type": "string",
+            "title": "Titulo"
+          },
+          "materia": {
+            "type": "string",
+            "title": "Materia"
+          },
+          "entregada_en": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Entregada En"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "a_tiempo",
+              "tardia"
+            ],
+            "title": "Estado"
+          },
+          "archivo_ruta": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archivo Ruta"
+          },
+          "archivo_tipo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archivo Tipo"
+          },
+          "calificacion": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Calificacion"
+          },
+          "retroalimentacion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retroalimentacion"
+          }
+        },
+        "type": "object",
+        "required": [
+          "entrega_id",
+          "tarea_id",
+          "titulo",
+          "materia",
+          "entregada_en",
+          "estado",
+          "archivo_ruta",
+          "archivo_tipo",
+          "calificacion",
+          "retroalimentacion"
+        ],
+        "title": "EntregaDelAlumno",
+        "description": "Una tarea que el alumno ya entregó, con su estado y, si ya la calificaron, la nota."
       },
       "EntregaNueva": {
         "properties": {
@@ -1492,6 +3325,285 @@
         ],
         "title": "EntregasCentro"
       },
+      "ErrorDeValidacion": {
+        "properties": {
+          "error": {
+            "type": "string",
+            "title": "Error"
+          },
+          "mensaje": {
+            "type": "string",
+            "title": "Mensaje"
+          },
+          "campos": {
+            "items": {
+              "$ref": "#/components/schemas/CampoInvalido"
+            },
+            "type": "array",
+            "title": "Campos"
+          }
+        },
+        "type": "object",
+        "required": [
+          "error",
+          "mensaje",
+          "campos"
+        ],
+        "title": "ErrorDeValidacion"
+      },
+      "ExamenCreado": {
+        "properties": {
+          "examen_id": {
+            "type": "integer",
+            "title": "Examen Id"
+          },
+          "grupo_id": {
+            "type": "integer",
+            "title": "Grupo Id"
+          },
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "en_linea",
+              "archivo"
+            ],
+            "title": "Tipo"
+          },
+          "titulo": {
+            "type": "string",
+            "title": "Titulo"
+          },
+          "abre_en": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Abre En"
+          },
+          "cierra_en": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Cierra En"
+          },
+          "preguntas": {
+            "type": "integer",
+            "title": "Preguntas"
+          }
+        },
+        "type": "object",
+        "required": [
+          "examen_id",
+          "grupo_id",
+          "tipo",
+          "titulo",
+          "abre_en",
+          "cierra_en",
+          "preguntas"
+        ],
+        "title": "ExamenCreado"
+      },
+      "ExamenDelAlumno": {
+        "properties": {
+          "examen_id": {
+            "type": "integer",
+            "title": "Examen Id"
+          },
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "en_linea",
+              "archivo"
+            ],
+            "title": "Tipo"
+          },
+          "titulo": {
+            "type": "string",
+            "title": "Titulo"
+          },
+          "materia": {
+            "type": "string",
+            "title": "Materia"
+          },
+          "abre_en": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Abre En"
+          },
+          "cierra_en": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Cierra En"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "proximo",
+              "abierto",
+              "cerrado"
+            ],
+            "title": "Estado"
+          },
+          "enviado": {
+            "type": "boolean",
+            "title": "Enviado"
+          },
+          "puntaje": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Puntaje"
+          }
+        },
+        "type": "object",
+        "required": [
+          "examen_id",
+          "tipo",
+          "titulo",
+          "materia",
+          "abre_en",
+          "cierra_en",
+          "estado",
+          "enviado",
+          "puntaje"
+        ],
+        "title": "ExamenDelAlumno"
+      },
+      "ExamenDelGrupo": {
+        "properties": {
+          "examen_id": {
+            "type": "integer",
+            "title": "Examen Id"
+          },
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "en_linea",
+              "archivo"
+            ],
+            "title": "Tipo"
+          },
+          "titulo": {
+            "type": "string",
+            "title": "Titulo"
+          },
+          "abre_en": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Abre En"
+          },
+          "cierra_en": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Cierra En"
+          },
+          "preguntas": {
+            "type": "integer",
+            "title": "Preguntas"
+          },
+          "enviados": {
+            "type": "integer",
+            "title": "Enviados"
+          },
+          "sin_calificar": {
+            "type": "integer",
+            "title": "Sin Calificar"
+          },
+          "promedio": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Promedio"
+          }
+        },
+        "type": "object",
+        "required": [
+          "examen_id",
+          "tipo",
+          "titulo",
+          "abre_en",
+          "cierra_en",
+          "preguntas",
+          "enviados",
+          "sin_calificar",
+          "promedio"
+        ],
+        "title": "ExamenDelGrupo"
+      },
+      "ExamenNuevo": {
+        "properties": {
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "en_linea",
+              "archivo"
+            ],
+            "title": "Tipo",
+            "default": "en_linea"
+          },
+          "titulo": {
+            "type": "string",
+            "maxLength": 150,
+            "minLength": 1,
+            "title": "Titulo"
+          },
+          "instrucciones": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 4000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instrucciones"
+          },
+          "abre_en": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Abre En"
+          },
+          "cierra_en": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Cierra En"
+          },
+          "preguntas": {
+            "items": {
+              "$ref": "#/components/schemas/PreguntaNueva"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Preguntas"
+          },
+          "archivo": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ArchivoNuevo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "titulo",
+          "abre_en",
+          "cierra_en"
+        ],
+        "title": "ExamenNuevo"
+      },
       "GrupoDelProfesor": {
         "properties": {
           "grupo_id": {
@@ -1535,18 +3647,42 @@
         ],
         "title": "GrupoDelProfesor"
       },
-      "HTTPValidationError": {
+      "Horario": {
         "properties": {
-          "detail": {
-            "items": {
-              "$ref": "#/components/schemas/ValidationError"
-            },
-            "type": "array",
-            "title": "Detail"
+          "dia_semana": {
+            "type": "integer",
+            "title": "Dia Semana"
+          },
+          "hora_inicio": {
+            "type": "string",
+            "format": "time",
+            "title": "Hora Inicio"
+          },
+          "hora_fin": {
+            "type": "string",
+            "format": "time",
+            "title": "Hora Fin"
+          },
+          "aula": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aula"
           }
         },
         "type": "object",
-        "title": "HTTPValidationError"
+        "required": [
+          "dia_semana",
+          "hora_inicio",
+          "hora_fin",
+          "aula"
+        ],
+        "title": "Horario"
       },
       "InscripcionCreada": {
         "properties": {
@@ -1610,6 +3746,75 @@
           "alumno_id"
         ],
         "title": "InscripcionPorAdmin"
+      },
+      "IntentoNuevo": {
+        "properties": {
+          "respuestas": {
+            "items": {
+              "$ref": "#/components/schemas/RespuestaNueva"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Respuestas"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "respuestas"
+        ],
+        "title": "IntentoNuevo",
+        "description": "Las preguntas que no vengan cuentan como incorrectas."
+      },
+      "ListaDeAsistencia": {
+        "properties": {
+          "fecha": {
+            "type": "string",
+            "format": "date",
+            "title": "Fecha"
+          },
+          "registros": {
+            "items": {
+              "$ref": "#/components/schemas/RegistroDeAsistencia"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Registros"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "fecha",
+          "registros"
+        ],
+        "title": "ListaDeAsistencia",
+        "description": "Lista de un día. Si ya había registro de ese alumno en esa fecha, se corrige."
+      },
+      "ListaRegistrada": {
+        "properties": {
+          "grupo_id": {
+            "type": "integer",
+            "title": "Grupo Id"
+          },
+          "fecha": {
+            "type": "string",
+            "format": "date",
+            "title": "Fecha"
+          },
+          "registradas": {
+            "type": "integer",
+            "title": "Registradas"
+          }
+        },
+        "type": "object",
+        "required": [
+          "grupo_id",
+          "fecha",
+          "registradas"
+        ],
+        "title": "ListaRegistrada"
       },
       "Login": {
         "properties": {
@@ -1719,6 +3924,75 @@
         ],
         "title": "MateriaBoleta"
       },
+      "MateriaEnComun": {
+        "properties": {
+          "materia": {
+            "type": "string",
+            "title": "Materia"
+          },
+          "grupo": {
+            "type": "string",
+            "title": "Grupo"
+          }
+        },
+        "type": "object",
+        "required": [
+          "materia",
+          "grupo"
+        ],
+        "title": "MateriaEnComun"
+      },
+      "MateriaInscrita": {
+        "properties": {
+          "inscripcion_id": {
+            "type": "integer",
+            "title": "Inscripcion Id"
+          },
+          "grupo_id": {
+            "type": "integer",
+            "title": "Grupo Id"
+          },
+          "grupo": {
+            "type": "string",
+            "title": "Grupo"
+          },
+          "materia_clave": {
+            "type": "string",
+            "title": "Materia Clave"
+          },
+          "materia": {
+            "type": "string",
+            "title": "Materia"
+          },
+          "periodo": {
+            "type": "string",
+            "title": "Periodo"
+          },
+          "profesor": {
+            "$ref": "#/components/schemas/ProfesorDeMateria"
+          },
+          "horario": {
+            "items": {
+              "$ref": "#/components/schemas/Horario"
+            },
+            "type": "array",
+            "title": "Horario"
+          }
+        },
+        "type": "object",
+        "required": [
+          "inscripcion_id",
+          "grupo_id",
+          "grupo",
+          "materia_clave",
+          "materia",
+          "periodo",
+          "profesor",
+          "horario"
+        ],
+        "title": "MateriaInscrita",
+        "description": "Una materia en la que el alumno está inscrito, con su profe y su horario."
+      },
       "MisDatos": {
         "properties": {
           "alumno_id": {
@@ -1741,6 +4015,56 @@
           "apellidos"
         ],
         "title": "MisDatos"
+      },
+      "OpcionNueva": {
+        "properties": {
+          "texto": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Texto"
+          },
+          "es_correcta": {
+            "type": "boolean",
+            "title": "Es Correcta",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "texto"
+        ],
+        "title": "OpcionNueva"
+      },
+      "OpcionVisible": {
+        "properties": {
+          "opcion_id": {
+            "type": "integer",
+            "title": "Opcion Id"
+          },
+          "texto": {
+            "type": "string",
+            "title": "Texto"
+          },
+          "es_correcta": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Es Correcta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "opcion_id",
+          "texto"
+        ],
+        "title": "OpcionVisible"
       },
       "Pendiente": {
         "properties": {
@@ -1787,6 +4111,171 @@
         ],
         "title": "Pendiente"
       },
+      "PerfilDeProfesor": {
+        "properties": {
+          "profesor_id": {
+            "type": "integer",
+            "title": "Profesor Id"
+          },
+          "nombre": {
+            "type": "string",
+            "title": "Nombre"
+          },
+          "apellidos": {
+            "type": "string",
+            "title": "Apellidos"
+          },
+          "correo": {
+            "type": "string",
+            "title": "Correo"
+          },
+          "centro": {
+            "type": "string",
+            "title": "Centro"
+          },
+          "tiene_foto": {
+            "type": "boolean",
+            "title": "Tiene Foto",
+            "default": false
+          },
+          "materias_en_comun": {
+            "items": {
+              "$ref": "#/components/schemas/MateriaEnComun"
+            },
+            "type": "array",
+            "title": "Materias En Comun"
+          }
+        },
+        "type": "object",
+        "required": [
+          "profesor_id",
+          "nombre",
+          "apellidos",
+          "correo",
+          "centro",
+          "materias_en_comun"
+        ],
+        "title": "PerfilDeProfesor",
+        "description": "Perfil que ve el alumno. Sin foto todavía: la app muestra las iniciales."
+      },
+      "PreguntaNueva": {
+        "properties": {
+          "enunciado": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Enunciado"
+          },
+          "puntos": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 100.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Puntos",
+            "default": "1"
+          },
+          "opciones": {
+            "items": {
+              "$ref": "#/components/schemas/OpcionNueva"
+            },
+            "type": "array",
+            "maxItems": 6,
+            "minItems": 2,
+            "title": "Opciones"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "enunciado",
+          "opciones"
+        ],
+        "title": "PreguntaNueva"
+      },
+      "PreguntaVisible": {
+        "properties": {
+          "pregunta_id": {
+            "type": "integer",
+            "title": "Pregunta Id"
+          },
+          "enunciado": {
+            "type": "string",
+            "title": "Enunciado"
+          },
+          "puntos": {
+            "type": "number",
+            "title": "Puntos"
+          },
+          "opciones": {
+            "items": {
+              "$ref": "#/components/schemas/OpcionVisible"
+            },
+            "type": "array",
+            "title": "Opciones"
+          },
+          "elegidas": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Elegidas",
+            "default": []
+          },
+          "acertada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acertada"
+          }
+        },
+        "type": "object",
+        "required": [
+          "pregunta_id",
+          "enunciado",
+          "puntos",
+          "opciones"
+        ],
+        "title": "PreguntaVisible"
+      },
+      "ProfesorDeMateria": {
+        "properties": {
+          "profesor_id": {
+            "type": "integer",
+            "title": "Profesor Id"
+          },
+          "nombre": {
+            "type": "string",
+            "title": "Nombre"
+          },
+          "apellidos": {
+            "type": "string",
+            "title": "Apellidos"
+          },
+          "correo": {
+            "type": "string",
+            "title": "Correo"
+          }
+        },
+        "type": "object",
+        "required": [
+          "profesor_id",
+          "nombre",
+          "apellidos",
+          "correo"
+        ],
+        "title": "ProfesorDeMateria"
+      },
       "PromedioMateria": {
         "properties": {
           "materia_clave": {
@@ -1832,6 +4321,153 @@
           "total"
         ],
         "title": "RangoCalificaciones"
+      },
+      "RegistroDeAsistencia": {
+        "properties": {
+          "alumno_id": {
+            "type": "integer",
+            "maximum": 9.223372036854776e+18,
+            "exclusiveMinimum": 0.0,
+            "title": "Alumno Id"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "presente",
+              "falta",
+              "retardo",
+              "justificada"
+            ],
+            "title": "Estado"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "alumno_id",
+          "estado"
+        ],
+        "title": "RegistroDeAsistencia"
+      },
+      "RespuestaNueva": {
+        "properties": {
+          "pregunta_id": {
+            "type": "integer",
+            "maximum": 9.223372036854776e+18,
+            "exclusiveMinimum": 0.0,
+            "title": "Pregunta Id"
+          },
+          "opciones": {
+            "items": {
+              "type": "integer",
+              "maximum": 9.223372036854776e+18,
+              "exclusiveMinimum": 0.0
+            },
+            "type": "array",
+            "maxItems": 6,
+            "minItems": 1,
+            "title": "Opciones"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "pregunta_id",
+          "opciones"
+        ],
+        "title": "RespuestaNueva"
+      },
+      "ResultadoDeAlumno": {
+        "properties": {
+          "alumno_id": {
+            "type": "integer",
+            "title": "Alumno Id"
+          },
+          "nombre": {
+            "type": "string",
+            "title": "Nombre"
+          },
+          "apellidos": {
+            "type": "string",
+            "title": "Apellidos"
+          },
+          "enviado_en": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enviado En"
+          },
+          "puntaje": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Puntaje"
+          },
+          "entrega_examen_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entrega Examen Id"
+          },
+          "archivo_ruta": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archivo Ruta"
+          },
+          "archivo_tipo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archivo Tipo"
+          },
+          "retroalimentacion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retroalimentacion"
+          }
+        },
+        "type": "object",
+        "required": [
+          "alumno_id",
+          "nombre",
+          "apellidos",
+          "enviado_en",
+          "puntaje"
+        ],
+        "title": "ResultadoDeAlumno"
       },
       "ResumenDeGrupo": {
         "properties": {
@@ -2005,6 +4641,187 @@
         ],
         "title": "Tarea"
       },
+      "TareaDelAlumno": {
+        "properties": {
+          "tarea_id": {
+            "type": "integer",
+            "title": "Tarea Id"
+          },
+          "titulo": {
+            "type": "string",
+            "title": "Titulo"
+          },
+          "descripcion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Descripcion"
+          },
+          "materia": {
+            "type": "string",
+            "title": "Materia"
+          },
+          "fecha_limite": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Fecha Limite"
+          },
+          "margen_tardia_horas": {
+            "type": "number",
+            "title": "Margen Tardia Horas"
+          },
+          "cierre_entrega": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Cierre Entrega"
+          },
+          "entrega_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entrega Id"
+          },
+          "entregada_en": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entregada En"
+          },
+          "estado": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "a_tiempo",
+                  "tardia"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estado"
+          },
+          "calificacion": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Calificacion"
+          },
+          "retroalimentacion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retroalimentacion"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tarea_id",
+          "titulo",
+          "descripcion",
+          "materia",
+          "fecha_limite",
+          "margen_tardia_horas",
+          "cierre_entrega",
+          "entrega_id",
+          "entregada_en",
+          "estado",
+          "calificacion",
+          "retroalimentacion"
+        ],
+        "title": "TareaDelAlumno",
+        "description": "Una tarea de sus grupos, con descripción y, si ya entregó, su entrega."
+      },
+      "TareaDelGrupo": {
+        "properties": {
+          "tarea_id": {
+            "type": "integer",
+            "title": "Tarea Id"
+          },
+          "grupo_id": {
+            "type": "integer",
+            "title": "Grupo Id"
+          },
+          "titulo": {
+            "type": "string",
+            "title": "Titulo"
+          },
+          "descripcion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Descripcion"
+          },
+          "fecha_limite": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Fecha Limite"
+          },
+          "margen_tardia_horas": {
+            "type": "number",
+            "title": "Margen Tardia Horas"
+          },
+          "cierre_entrega": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Cierre Entrega"
+          },
+          "entregas": {
+            "type": "integer",
+            "title": "Entregas"
+          },
+          "sin_calificar": {
+            "type": "integer",
+            "title": "Sin Calificar"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tarea_id",
+          "grupo_id",
+          "titulo",
+          "descripcion",
+          "fecha_limite",
+          "margen_tardia_horas",
+          "cierre_entrega",
+          "entregas",
+          "sin_calificar"
+        ],
+        "title": "TareaDelGrupo",
+        "description": "Tarea vista por su profesor: cuántas entregas tiene y cuántas falta calificar."
+      },
       "TareaNueva": {
         "properties": {
           "titulo": {
@@ -2081,46 +4898,6 @@
           "rol"
         ],
         "title": "Token"
-      },
-      "ValidationError": {
-        "properties": {
-          "loc": {
-            "items": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "integer"
-                }
-              ]
-            },
-            "type": "array",
-            "title": "Location"
-          },
-          "msg": {
-            "type": "string",
-            "title": "Message"
-          },
-          "type": {
-            "type": "string",
-            "title": "Error Type"
-          },
-          "input": {
-            "title": "Input"
-          },
-          "ctx": {
-            "type": "object",
-            "title": "Context"
-          }
-        },
-        "type": "object",
-        "required": [
-          "loc",
-          "msg",
-          "type"
-        ],
-        "title": "ValidationError"
       }
     },
     "securitySchemes": {

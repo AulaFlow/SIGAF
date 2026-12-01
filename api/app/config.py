@@ -21,6 +21,7 @@ LARGO_MINIMO_LLAVE = 32
 LARGO_MINIMO_CONTRASENA = 12          # el mismo mínimo que exige db/06_credenciales.sql
 JWT_MINUTOS_DEFECTO = 60              # vida del token de sesión (issue #11)
 JWT_MINUTOS_MIN, JWT_MINUTOS_MAX = 5, 1440
+DIR_ENTREGAS_DEFECTO = "/datos/entregas"
 SSLMODES_PERMITIDOS = ("require", "verify-ca", "verify-full")   # nunca disable/allow/prefer
 
 
@@ -44,6 +45,8 @@ class Configuracion:
     mongo_uri: str = field(repr=False)
     mongo_db: str
     origenes_cors: tuple[str, ...]
+    # Carpeta de los archivos de las entregas (#29); en Docker es el volumen "entregas".
+    dir_entregas: str = DIR_ENTREGAS_DEFECTO
 
     @property
     def dsn(self) -> str:
@@ -113,6 +116,7 @@ class Configuracion:
             mongo_uri=leer("SIGAF_MONGO_URI", "mongodb://localhost:27017"),
             mongo_db=leer("SIGAF_MONGO_DB", "sigaf_analitica"),
             origenes_cors=origenes,
+            dir_entregas=leer("SIGAF_DIR_ENTREGAS", DIR_ENTREGAS_DEFECTO),
         )
 
 
