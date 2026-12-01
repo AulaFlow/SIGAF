@@ -6,6 +6,7 @@ import '../repositorios/alumno_repositorio.dart';
 import '../servicios/sesion.dart';
 import '../widgets/estado.dart';
 import 'lista_pantalla.dart';
+import 'examenes/examenes_alumno_pantalla.dart';
 
 const azul = Color(0xFF4F46E5);
 const oscuro = Color(0xFF0F172A);
@@ -26,12 +27,13 @@ class _InicioState extends State<InicioPantalla> {
   int index = 0;
   int revision = 0;
 
-  static const labels = ['Inicio', 'Boleta', 'Pendientes'];
+  static const labels = ['Inicio', 'Boleta', 'Pendientes', 'Exámenes'];
 
   static const icons = [
     Icons.dashboard_rounded,
     Icons.bar_chart_rounded,
     Icons.assignment_rounded,
+    Icons.quiz_rounded,
   ];
 
   void navegar(int i) {
@@ -294,6 +296,10 @@ class _InicioState extends State<InicioPantalla> {
               key: ValueKey('pendientes-$revision'),
               boleta: false,
             );
+            break;
+
+          case 3:
+            pagina = ExamenesAlumnoPantalla(key: ValueKey('examenes-$revision'));
             break;
 
           default:
