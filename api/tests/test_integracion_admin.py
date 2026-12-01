@@ -59,11 +59,10 @@ def test_alumno_inexistente_es_404(bd_real):
         ServicioAdministrador(bd_real).datos_alumno(ADMIN, 10**15)
 
 
-@pytest.mark.xfail(reason="Necesita db/08_permisos_admin.sql (decisión de seguridad pendiente)",
-                   strict=False)
 def test_admin_lee_datos_personales(bd_real):
     with bd_real.transaccion(ADMIN) as cur:
-        cur.execute("SELECT alumno_id FROM alumno_datos_personales LIMIT 1")
+        # La API no lee alumno_datos_personales directo (S4): el id sale de alumno.
+        cur.execute("SELECT alumno_id FROM alumno ORDER BY alumno_id LIMIT 1")
         alumno_id = cur.fetchone()["alumno_id"]
     datos = ServicioAdministrador(bd_real).datos_alumno(ADMIN, alumno_id)
     assert isinstance(datos, DatosDeAlumno) and datos.nombre and datos.apellidos
