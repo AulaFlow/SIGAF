@@ -37,7 +37,7 @@ Por cada nodo muestra:
 
 Si algo está mal imprime `ATENCIÓN` y termina con código 1 (sirve para
 automatizarlo). Cada foto se agrega a `db/monitoreo/historial.csv` (no se sube
-al repo). Además está el tablero de HAProxy en http://localhost:7000.
+al repo). Además está el tablero de HAProxy en http://localhost:7070 (solo desde la misma computadora).
 
 El script entra a cada contenedor como `postgres` por socket local
 (`local all postgres peer`): es la excepción de "admin local" del equipo, nada
