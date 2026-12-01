@@ -101,3 +101,117 @@ Evidencia (con IPs de la tailnet) fuera del repo.
 - etcd con 3 miembros (uno solo es punto único de falla).
 - Llenar `directorio_fragmento` con `haproxy:5432` (A) y `haproxy:5434` (B) para
   el enrutador de la API (issue #6).
+
+---
+
+# Prueba de partición de red (issue #27)
+
+## Qué se probó
+
+En la prueba de arriba el nodo **se apaga**. Aquí el nodo **sigue prendido pero
+sin red** (`docker network disconnect`): ya no ve a etcd ni a su compañero.
+Es el caso peligroso del *split brain*: ¿pueden quedar dos primarios
+escribiendo cosas distintas? Script: `db/patroni/prueba_particion.sh`.
+
+| Escenario | Qué se corta |
+|---|---|
+| 1. `primario` | La red del primario del fragmento A |
+| 2. `replica` | La red de la réplica del fragmento A |
+| 3. `fragmento` | La red de los dos nodos de A (B se queda conectado) |
+
+En cada uno se cuentan las filas de todas las tablas de `sigaf` antes y
+después, y se guardan filas de prueba en `public.prueba_particion` en cada
+momento (antes, durante y después del corte).
+
+## Cómo correrla
+
+```bash
+cd db
+docker compose up -d
+bash patroni/prueba_particion.sh todos         # los 3 escenarios (~6 min)
+bash patroni/prueba_particion.sh primario      # o uno solo
+bash patroni/prueba_particion.sh primario b    # en el fragmento B
+```
+
+Para cortar y regresar la red a mano (por ejemplo, para la captura del tablero
+de HAProxy en http://localhost:7000):
+
+```bash
+docker network disconnect sigaf_default sigaf-pg-a1-1
+docker network connect --alias pg-a1 sigaf_default sigaf-pg-a1-1   # el --alias es obligatorio
+```
+
+Sin `--alias pg-a1`, el nodo regresa a la red pero nadie lo encuentra por su
+nombre (etcd, HAProxy y su réplica lo buscan como `pg-a1`).
+
+## Qué pasa en cada escenario
+
+**1. Se aísla el primario.** El primario aislado no puede renovar su "candado"
+en etcd. A los `retry_timeout` (5 s) Patroni lo **baja solo a réplica**, aunque
+nadie le avise. A los ~`ttl` (20 s) el candado vence y la réplica, que sí ve a
+etcd, **se vuelve primario**. Nunca hay dos primarios. Una escritura que llega
+al aislado **nunca se confirma** (no tiene réplica que la acepte) y se descarta
+al volver. El nuevo primario tampoco confirma escrituras, porque se quedó sin
+réplica (CP estricto): esperan y se guardan cuando el nodo regresa.
+
+**2. Se aísla la réplica.** El primario sigue viendo a etcd, así que sigue de
+primario (no hay cambio). Pero sin réplica no confirma escrituras: se quedan
+esperando y se guardan en cuanto la réplica regresa. La réplica se pone al
+corriente sola.
+
+**3. Se aísla el fragmento A completo.** Los dos nodos de A pierden etcd y se
+bajan a réplica: A no acepta escrituras. **B sigue escribiendo normal**: los
+fragmentos son independientes. Al regresar la red, A elige primario y réplica
+solo.
+
+## Resultado (29 nov 2026, en la PC de alex, con los datos del reparto cargados)
+
+| | Esc. 1: primario | Esc. 2: réplica | Esc. 3: fragmento A |
+|---|---|---|---|
+| ¿Dos primarios a la vez? | No: pg-a1 se bajó solo | No | No: A se queda sin primario |
+| Cambio de primario | **30 s** (pg-a1 → pg-a2) | No hace falta | — |
+| Escribir durante el corte | No se confirma (CP estricto) | No se confirma (CP estricto) | A no; **B sí** (1 escritura) |
+| Escritura hecha en el aislado | Se descarta (nunca se confirmó) | — | — |
+| Escritura que esperaba a la réplica | Se guardó al volver | Se guardó al volver | — |
+| Al regresar la red | Hizo falta `patronictl reinit` (ver abajo) | Volvió solo | Volvió solo* |
+| Filas en `sigaf` (A) antes → después | 75 243 → 75 243 en los dos nodos | 75 243 → 75 243 en los dos nodos | 75 243 → 75 243 |
+| Filas en `sigaf` (B) antes → después | — | — | 75 802 → 75 802 |
+| Resultado | **Cero pérdida** | **Cero pérdida** | **Cero pérdida** |
+
+En la nube (Linux) el cambio de primario tardó 17–20 s; en la PC con Docker
+en Windows, 30 s. Sale del `ttl: 20` de Patroni más lo que tarda cada máquina.
+
+\* Solo si se regresa la red **después** de que venza en etcd el candado del
+primario viejo (`ttl` = 20 s); el script lo espera. Si se regresa antes, el
+nodo que era primario puede quedar atorado igual que en el escenario 1 y el
+script le hace `reinit`.
+
+## Limitación conocida: el primario viejo no se resincroniza solo
+
+En el escenario 1, cuando el primario viejo regresa queda como
+`Replica running` con la **línea de tiempo (TL) vieja** y no copia nada.
+Pasa porque, al bajarse, escribió un último registro (el *checkpoint* de
+apagado) que el nuevo primario no tiene: sus historias se separaron.
+
+Patroni sí sabe arreglarlo (`remove_data_directory_on_diverged_timelines: true`),
+pero antes se conecta al nuevo primario para revisarlo, y lo hace con el
+usuario `postgres`. El `pg_hba` del equipo **no deja entrar a `postgres` por la
+red** (mínimo privilegio), así que la revisión falla y el nodo se queda
+esperando. En el log se ve:
+
+```
+FATAL:  pg_hba.conf rejects connection for host "192.168.77.2", user "postgres"
+```
+
+**Decisión (alex, 29 nov 2026):** no cambiar la configuración de seguridad.
+El script detecta que el nodo se atoró y corre:
+
+```bash
+docker compose exec pg-a2 patronictl -c /etc/patroni.yml reinit sigaf-a pg-a1 --force
+```
+
+`reinit` borra la copia del nodo viejo y la vuelve a copiar del primario actual.
+No se pierde nada confirmado, porque con CP estricto todo lo confirmado ya
+estaba en el nuevo primario. Opciones descartadas: un usuario `sigaf_rewind`
+solo para esta revisión (Patroni lo soporta en `authentication.rewind`), o
+dejar entrar a `postgres` por la red con TLS.
