@@ -119,3 +119,35 @@ Sin `COMPOSE_FILE` en el `.env`, hay que escribir los dos archivos cada vez:
 - **Volver a la base sin VPN** (por ejemplo, si Tailscale falla en la demo): comentar
   `COMPOSE_FILE` en `db/.env` y `docker compose up -d`. Los nodos de la Mac se recrean sin
   anunciarse por la VPN; Fedora queda fuera hasta volver a activarla.
+
+## Commit en dos fases para las tablas replicadas (#62)
+
+`usuario` está completa en A y en B. Cuando el administrador da de alta, edita o da de
+baja a un alumno o profesor (`/admin/alumnos`, `/admin/profesores`), la API escribe en
+los dos fragmentos con **commit en dos fases** (`api/app/datos/enrutador.py`):
+
+1. `PREPARE TRANSACTION` en A y luego en B: cada uno promete que puede confirmar.
+2. Si los dos prometieron, `COMMIT PREPARED` en A y luego en B. Si no, `ROLLBACK` en B y luego en A.
+
+Si la API se cae entre los dos pasos, al arrancar revisa `pg_prepared_xacts` (las que
+empiezan con `sigaf2pc-` y tienen más de 1 minuto): si A ya no la tiene, A confirmó y se
+confirma en B; si A la tiene, nadie confirmó y se revierte en las dos.
+
+PostgreSQL necesita `max_prepared_transactions > 0` (ya va en `patroni/entrypoint.sh` para
+clusters nuevos). En un cluster que ya existe, una sola vez:
+
+```bash
+cd db
+for c in sigaf-a:pg-a1 sigaf-b:pg-b1; do
+  docker compose exec ${c#*:} patronictl -c /etc/patroni.yml edit-config ${c%%:*} \
+    -p max_prepared_transactions=10 --force
+  docker compose exec ${c#*:} patronictl -c /etc/patroni.yml restart ${c%%:*} --force
+done
+```
+
+Sin eso, el alta responde 500 con `prepared transactions are disabled` en el log de la API.
+
+Las réplicas necesitan un valor **igual o mayor** que el del primario. Si una réplica
+remota (pg-a3/pg-b3 en la Fedora) no está conectada por Tailscale cuando se reinicia el
+cluster, se queda con el valor viejo y deja de aplicar cambios hasta que se reinicie
+también (`patronictl restart <cluster> <nodo> --force` cuando vuelva la VPN).

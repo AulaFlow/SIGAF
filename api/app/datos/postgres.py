@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from typing import Protocol, TypeVar
+from typing import Any, Protocol, TypeVar
 
 import psycopg
 from psycopg.rows import dict_row
@@ -49,6 +49,36 @@ def crear_pool(config: Configuracion) -> ConnectionPool:
         name="sigaf_api",
         check=ConnectionPool.check_connection,   # descarta conexiones caídas antes de prestarlas
     )
+
+
+class TransaccionGlobal:
+    """Una transacción que abarca todos los fragmentos (#62).
+
+    Sirve para las tablas REPLICADAS (usuario está completo en A y en B): un alta o
+    una baja se escribe en todos los fragmentos o en ninguno.
+        en(centro)    -> cursor del fragmento de ese centro (alumno, profesor, grupo)
+        otros(centro) -> cursores de los demás fragmentos (la copia de usuario)
+        todos()       -> cursores de todos los fragmentos, en orden (cambios a usuario)
+    Con una sola base, en() y todos() dan el mismo cursor y todo es una transacción normal.
+    """
+
+    def __init__(self, cursores: dict[str, Any], fragmento_de: Callable[[int], str]) -> None:
+        self._cursores = cursores
+        self._fragmento_de = fragmento_de
+
+    def en(self, centro_academico_id: int) -> psycopg.Cursor:
+        return self._cursores[self._fragmento_de(centro_academico_id)]
+
+    def todos(self) -> list[psycopg.Cursor]:
+        return [self._cursores[nombre] for nombre in sorted(self._cursores)]
+
+    def otros(self, centro_academico_id: int) -> list[psycopg.Cursor]:
+        """Los fragmentos que NO son el del centro (con una sola base, ninguno)."""
+        propio = self._fragmento_de(centro_academico_id)
+        return [self._cursores[nombre] for nombre in sorted(self._cursores) if nombre != propio]
+
+
+UNICA = "unica"   # nombre del "fragmento" cuando la base no está fragmentada
 
 
 class BaseDeDatos:
@@ -86,9 +116,7 @@ class BaseDeDatos:
         conexion = pool.getconn()
         try:
             with conexion.cursor(row_factory=dict_row) as cur:   # filas como dict
-                for nombre, valor in self._variables_de_sesion(persona).items():
-                    # Parámetros %s: el driver manda los valores aparte (nada de f-strings en SQL).
-                    cur.execute("SELECT set_config(%s, %s, true)", (nombre, valor))
+                self._preparar_sesion(cur, persona)
                 yield cur
         except psycopg.Error as error:
             conexion.rollback()
@@ -103,6 +131,20 @@ class BaseDeDatos:
             conexion.commit()
         finally:
             pool.putconn(conexion)   # siempre regresa al pool (si quedó rota, el pool la descarta)
+
+    def _preparar_sesion(self, cur: psycopg.Cursor, persona: Persona | None) -> None:
+        for nombre, valor in self._variables_de_sesion(persona).items():
+            # Parámetros %s: el driver manda los valores aparte (nada de f-strings en SQL).
+            cur.execute("SELECT set_config(%s, %s, true)", (nombre, valor))
+
+    @contextmanager
+    def transaccion_global(self, persona: Persona | None = None) -> Iterator[TransaccionGlobal]:
+        """Con una sola base no hay nada que coordinar: es una transacción normal.
+
+        BaseDistribuida (enrutador.py) la sobrescribe con commit en dos fases (2PC).
+        """
+        with self.transaccion(persona) as cur:
+            yield TransaccionGlobal({UNICA: cur}, lambda _centro: UNICA)
 
     def en_todos(
         self, consulta: Callable[[psycopg.Cursor], list[T]], persona: Persona | None = None
