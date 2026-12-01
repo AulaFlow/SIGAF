@@ -9,6 +9,11 @@ if TYPE_CHECKING:
 
 SQL_GRUPO_ES_DEL_PROFESOR = "SELECT 1 FROM grupo WHERE grupo_id = %s AND profesor_id = %s"
 
+SQL_TAREA_ES_DEL_PROFESOR = """
+    SELECT 1 FROM tarea t JOIN grupo g ON g.grupo_id = t.grupo_id
+    WHERE t.tarea_id = %s AND g.profesor_id = %s
+"""
+
 SQL_GRUPOS = """
     SELECT g.grupo_id, g.clave, m.clave AS materia_clave, m.nombre AS materia,
            p.clave AS periodo, g.cupo,
@@ -47,6 +52,34 @@ SQL_CREAR_TAREA_CON_MARGEN = """
               fecha_limite + margen_tardia             AS cierre_entrega
 """
 
+# Tareas de un grupo (ya se comprobó que es del profesor), con su conteo de entregas.
+SQL_TAREAS_DE_GRUPO = """
+    SELECT t.tarea_id, t.grupo_id, t.titulo, t.descripcion, t.fecha_limite,
+           extract(epoch FROM t.margen_tardia) / 3600 AS margen_tardia_horas,
+           t.fecha_limite + t.margen_tardia             AS cierre_entrega,
+           count(e.entrega_id)                                         AS entregas,
+           count(e.entrega_id) FILTER (WHERE e.calificacion IS NULL)   AS sin_calificar
+    FROM tarea t
+    LEFT JOIN entrega e ON e.tarea_id = t.tarea_id
+    WHERE t.grupo_id = %s
+    GROUP BY t.tarea_id
+    ORDER BY t.fecha_limite DESC
+"""
+
+# Entregas de una tarea con el nombre del alumno. El nombre sale SOLO de
+# fn_alumnos_de_profesor (db/05) con el profesor del token: la API nunca lee
+# alumno_datos_personales directo. Solo aparecen inscripciones activas.
+SQL_ENTREGAS_DE_TAREA = """
+    SELECT e.entrega_id, a.alumno_id, a.nombre, a.apellidos, e.entregada_en, e.estado,
+           e.archivo_ruta, e.archivo_tipo, e.calificacion, e.retroalimentacion
+    FROM entrega e
+    JOIN tarea t       ON t.tarea_id = e.tarea_id
+    JOIN inscripcion i ON i.inscripcion_id = e.inscripcion_id
+    JOIN fn_alumnos_de_profesor(%s) a ON a.alumno_id = i.alumno_id AND a.grupo_id = t.grupo_id
+    WHERE e.tarea_id = %s
+    ORDER BY a.apellidos, a.nombre
+"""
+
 # Solo si la entrega es de una tarea de un grupo del profesor.
 # (UPDATE de calificación no dispara trg_estado_entrega: ese es solo OF entregada_en.)
 SQL_CALIFICAR_ENTREGA = """
@@ -76,6 +109,18 @@ class RepositorioProfesor:
     def grupo_es_suyo(self, grupo_id: int, profesor_id: int) -> bool:
         self._cur.execute(SQL_GRUPO_ES_DEL_PROFESOR, (grupo_id, profesor_id))
         return self._cur.fetchone() is not None
+
+    def tarea_es_suya(self, tarea_id: int, profesor_id: int) -> bool:
+        self._cur.execute(SQL_TAREA_ES_DEL_PROFESOR, (tarea_id, profesor_id))
+        return self._cur.fetchone() is not None
+
+    def tareas_de_grupo(self, grupo_id: int) -> list[dict]:
+        self._cur.execute(SQL_TAREAS_DE_GRUPO, (grupo_id,))
+        return self._cur.fetchall()
+
+    def entregas_de_tarea(self, profesor_id: int, tarea_id: int) -> list[dict]:
+        self._cur.execute(SQL_ENTREGAS_DE_TAREA, (profesor_id, tarea_id))
+        return self._cur.fetchall()
 
     def grupos(self, profesor_id: int) -> list[dict]:
         self._cur.execute(SQL_GRUPOS, (profesor_id,))

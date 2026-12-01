@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Literal
 
 from .base import Salida
 
@@ -37,3 +38,20 @@ class SituacionAcademica(Salida):
     materias_reprobadas: int
     creditos_aprobados: int
     promedio_general: float | None
+
+
+class TareaDelAlumno(Salida):
+    """Una tarea de sus grupos, con descripción y, si ya entregó, su entrega."""
+
+    tarea_id: int
+    titulo: str
+    descripcion: str | None
+    materia: str
+    fecha_limite: datetime
+    margen_tardia_horas: float
+    cierre_entrega: datetime
+    entrega_id: int | None
+    entregada_en: datetime | None
+    estado: Literal["a_tiempo", "tardia"] | None
+    calificacion: float | None
+    retroalimentacion: str | None

@@ -7,7 +7,13 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, status
 
 from ..dominio.personas import Alumno, Rol
-from ..esquemas.alumno import MateriaBoleta, MisDatos, Pendiente, SituacionAcademica
+from ..esquemas.alumno import (
+    MateriaBoleta,
+    MisDatos,
+    Pendiente,
+    SituacionAcademica,
+    TareaDelAlumno,
+)
 from ..esquemas.entregas import EntregaNueva, EntregaRegistrada
 from ..esquemas.estadisticas import ActividadDelAlumno
 from ..esquemas.inscripciones import InscripcionCreada, InscripcionNueva
@@ -37,6 +43,13 @@ def boleta(alumno: AlumnoActual, servicio: Alumnos) -> list[MateriaBoleta]:
 def pendientes(alumno: AlumnoActual, servicio: Alumnos) -> list[Pendiente]:
     """Tareas sin entregar que todavía aceptan entrega (a tiempo o como tardía)."""
     return servicio.pendientes(alumno)
+
+
+@router.get("/tareas/{tarea_id}", response_model=TareaDelAlumno, summary="Una de mis tareas",
+            responses=errores(NO_ENCONTRADO))
+def tarea(tarea_id: IdRuta, alumno: AlumnoActual, servicio: Alumnos) -> TareaDelAlumno:
+    """Descripción completa de la tarea y, si ya la entregó, su entrega y calificación."""
+    return servicio.tarea(alumno, tarea_id)
 
 
 @router.get("/situacion", response_model=SituacionAcademica, summary="Mi situación académica",

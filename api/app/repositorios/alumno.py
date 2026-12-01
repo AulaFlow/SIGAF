@@ -22,6 +22,20 @@ SQL_PENDIENTES = """
     ORDER BY cierre_entrega
 """
 
+# Una tarea de un grupo donde el alumno está inscrito (activo), con su entrega si ya la hizo.
+SQL_TAREA = """
+    SELECT t.tarea_id, t.titulo, t.descripcion, m.nombre AS materia, t.fecha_limite,
+           extract(epoch FROM t.margen_tardia) / 3600 AS margen_tardia_horas,
+           t.fecha_limite + t.margen_tardia             AS cierre_entrega,
+           e.entrega_id, e.entregada_en, e.estado, e.calificacion, e.retroalimentacion
+    FROM tarea t
+    JOIN inscripcion i ON i.grupo_id = t.grupo_id AND i.alumno_id = %s AND i.estado = 'activa'
+    JOIN grupo g       ON g.grupo_id = t.grupo_id
+    JOIN materia m     ON m.materia_id = g.materia_id
+    LEFT JOIN entrega e ON e.tarea_id = t.tarea_id AND e.inscripcion_id = i.inscripcion_id
+    WHERE t.tarea_id = %s
+"""
+
 SQL_SITUACION = """
     SELECT materias_aprobadas, materias_reprobadas, creditos_aprobados, promedio_general
     FROM v_situacion_academica
@@ -45,6 +59,10 @@ class RepositorioAlumno:
     def pendientes(self, alumno_id: int) -> list[dict]:
         self._cur.execute(SQL_PENDIENTES, (alumno_id,))
         return self._cur.fetchall()
+
+    def tarea(self, alumno_id: int, tarea_id: int) -> dict | None:
+        self._cur.execute(SQL_TAREA, (alumno_id, tarea_id))
+        return self._cur.fetchone()
 
     def situacion(self, alumno_id: int) -> dict | None:
         self._cur.execute(SQL_SITUACION, (alumno_id,))
