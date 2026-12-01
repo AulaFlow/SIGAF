@@ -111,11 +111,15 @@ services:
   haproxy:
     image: haproxy:2.8
     restart: unless-stopped
+    # 5432-5435 solo en esta computadora (issue #43, D19): en 0.0.0.0 cualquiera
+    # en la LAN llegaba a PostgreSQL (hallazgo de nmap). La API y el ETL entran por
+    # la red de Docker (haproxy:5432); los scripts de datos/, por localhost.
+    # docker-compose.vpn.yml los publica además en la IP de la Mac en la VPN.
     ports:
-      - "5432:5432"
-      - "5433:5433"
-      - "5434:5434"
-      - "5435:5435"
+      - "127.0.0.1:5432:5432"
+      - "127.0.0.1:5433:5433"
+      - "127.0.0.1:5434:5434"
+      - "127.0.0.1:5435:5435"
       # Tablero de HAProxy: solo desde esta computadora y en el 7070. En 0.0.0.0:7000
       # cualquiera en la red veía qué nodo es primario, sin contraseña (hallazgo de
       # nmap); además en macOS el 7000 lo ocupa AirPlay. Desde otra máquina: túnel SSH.
@@ -195,8 +199,8 @@ services:
       haproxy: { condition: service_started }
       mongo: { condition: service_healthy }
 
-# La red usa 192.168.x para que coincida con el pg_hba.conf de Ricardo
-# (replicación solo desde 192.168.0.0/16; por la VPN, ver docker-compose.vpn.yml).
+# pg_hba acepta replicación y respaldos solo desde esta red (192.168.77.0/24,
+# issue #43, D19); por la VPN, ver docker-compose.vpn.yml.
 networks:
   default:
     ipam:
