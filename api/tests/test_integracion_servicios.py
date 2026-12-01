@@ -146,6 +146,8 @@ def test_inscribir_con_el_procedimiento(bd_real):
                                   WHERE i.alumno_id = a.alumno_id AND i.estado = 'activa'
                                     AND g2.materia_id = g.materia_id
                                     AND g2.periodo_id = g.periodo_id)
+                  AND (SELECT count(*) FROM inscripcion i3
+                       WHERE i3.grupo_id = g.grupo_id AND i3.estado = 'activa') < g.cupo
                 LIMIT 1""")
             caso = cur.fetchone()
             if caso is None:
