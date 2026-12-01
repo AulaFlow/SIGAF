@@ -359,6 +359,83 @@ BEGIN
     RAISE NOTICE 'P14 OK: a tiempo, tardía en 48 h, rechazo SG001, margen 0, CHECK y filas viejas intactas';
 END $$;
 
+-- P15. Exámenes (db/10): varias correctas = todo o nada; examen de archivo
+DO $$
+DECLARE v_ex BIGINT; v_p1 BIGINT; v_p2 BIGINT; v_int BIGINT; v_puntaje NUMERIC; v_arch BIGINT;
+BEGIN
+    INSERT INTO examen (grupo_id, titulo, abre_en, cierra_en)
+    VALUES (1, 'Examen U2', now() - interval '1 hour', now() + interval '1 hour')
+    RETURNING examen_id INTO v_ex;
+    INSERT INTO pregunta (examen_id, enunciado) VALUES (v_ex, 'Son llaves') RETURNING pregunta_id INTO v_p1;
+    INSERT INTO pregunta (examen_id, enunciado) VALUES (v_ex, 'Son formas normales') RETURNING pregunta_id INTO v_p2;
+    INSERT INTO opcion (pregunta_id, texto, es_correcta) VALUES
+        (v_p1, 'PK', TRUE), (v_p1, 'FK', TRUE), (v_p1, 'Vista', FALSE),
+        (v_p2, '2FN', TRUE), (v_p2, '3FN', TRUE), (v_p2, 'JOIN', FALSE);
+    INSERT INTO intento_examen (examen_id, inscripcion_id, numero) VALUES (v_ex, 1, 1)
+    RETURNING intento_id INTO v_int;
+
+    -- a) p1: marca exactamente las dos correctas; p2: solo una de las dos
+    INSERT INTO respuesta (intento_id, pregunta_id, opcion_id)
+    SELECT v_int, pregunta_id, opcion_id FROM opcion WHERE pregunta_id = v_p1 AND es_correcta;
+    INSERT INTO respuesta (intento_id, pregunta_id, opcion_id)
+    SELECT v_int, pregunta_id, opcion_id FROM opcion WHERE pregunta_id = v_p2 AND es_correcta LIMIT 1;
+
+    -- b) una opción de otra pregunta la rechaza la FK compuesta
+    BEGIN
+        INSERT INTO respuesta (intento_id, pregunta_id, opcion_id)
+        SELECT v_int, v_p1, opcion_id FROM opcion WHERE pregunta_id = v_p2 AND NOT es_correcta;
+        RAISE EXCEPTION 'P15 FALLÓ: aceptó una opción de otra pregunta';
+    EXCEPTION WHEN foreign_key_violation THEN NULL;
+    END;
+
+    CALL sp_enviar_intento(v_int, v_puntaje);
+    ASSERT v_puntaje = 5.00, 'a) esperaba 5.00 (todo o nada) y quedó ' || v_puntaje;
+
+    -- c) examen de archivo: lleva su archivo y no acepta intentos en línea
+    BEGIN
+        INSERT INTO examen (grupo_id, titulo, abre_en, cierra_en, tipo)
+        VALUES (1, 'Sin archivo', now(), now() + interval '1 hour', 'archivo');
+        RAISE EXCEPTION 'P15 FALLÓ: examen de archivo sin archivo';
+    EXCEPTION WHEN check_violation THEN NULL;
+    END;
+    INSERT INTO examen (grupo_id, titulo, abre_en, cierra_en, tipo,
+                        archivo_ruta, archivo_tamano_bytes, archivo_tipo)
+    VALUES (1, 'Examen U2 (archivo)', now() - interval '1 hour', now() + interval '1 hour',
+            'archivo', 'examenes/u2.pdf', 2048, 'application/pdf')
+    RETURNING examen_id INTO v_arch;
+    BEGIN
+        INSERT INTO intento_examen (examen_id, inscripcion_id, numero) VALUES (v_arch, 1, 1);
+        RAISE EXCEPTION 'P15 FALLÓ: intento en línea a un examen de archivo';
+    EXCEPTION WHEN raise_exception THEN
+        IF SQLERRM LIKE 'P15 FALLÓ%' THEN RAISE; END IF;
+    END;
+
+    -- d) entrega del alumno: hereda el centro y el profe la califica
+    INSERT INTO entrega_examen (examen_id, inscripcion_id, archivo_ruta, archivo_tamano_bytes)
+    VALUES (v_arch, 1, 'respuestas/u2.pdf', 4096);
+    ASSERT (SELECT centro_academico_id FROM entrega_examen WHERE examen_id = v_arch)
+         = (SELECT centro_academico_id FROM inscripcion WHERE inscripcion_id = 1),
+        'd) entrega_examen no heredó el centro';
+    UPDATE entrega_examen SET calificacion = 9, retroalimentacion = 'Bien' WHERE examen_id = v_arch;
+
+    -- e) no se entrega archivo a uno en línea ni se mueve la fecha
+    BEGIN
+        INSERT INTO entrega_examen (examen_id, inscripcion_id, archivo_ruta, archivo_tamano_bytes)
+        VALUES (v_ex, 1, 'respuestas/x.pdf', 1);
+        RAISE EXCEPTION 'P15 FALLÓ: entrega de archivo a un examen en línea';
+    EXCEPTION WHEN raise_exception THEN
+        IF SQLERRM LIKE 'P15 FALLÓ%' THEN RAISE; END IF;
+    END;
+    BEGIN
+        UPDATE entrega_examen SET entregada_en = now() - interval '1 day' WHERE examen_id = v_arch;
+        RAISE EXCEPTION 'P15 FALLÓ: se movió entregada_en';
+    EXCEPTION WHEN raise_exception THEN
+        IF SQLERRM LIKE 'P15 FALLÓ%' THEN RAISE; END IF;
+    END;
+
+    RAISE NOTICE 'P15 OK: todo o nada -> %, FK de opción, examen de archivo y su entrega', v_puntaje;
+END $$;
+
 \echo '== Todas las pruebas pasaron =='
 
 -- Resultados para la captura del documento

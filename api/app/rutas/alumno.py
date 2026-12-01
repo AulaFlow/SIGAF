@@ -20,10 +20,17 @@ from ..esquemas.alumno import (
 from ..esquemas.asistencias import AsistenciaDelAlumno
 from ..esquemas.entregas import EntregaNueva, EntregaRegistrada
 from ..esquemas.estadisticas import ActividadDelAlumno
+from ..esquemas.examenes import (
+    ArchivoNuevo,
+    DetalleDeExamen,
+    EntregaDeExamen,
+    ExamenDelAlumno,
+    IntentoNuevo,
+)
 from ..esquemas.inscripciones import InscripcionCreada, InscripcionNueva
 from ..seguridad import requiere_rol
 from .respuestas import CONFLICTO, NO_ENCONTRADO, SIN_ANALITICA, errores
-from .servicios import Alumnos, Estadisticas, IdRuta, Inscripciones
+from .servicios import Alumnos, Estadisticas, Examenes, IdRuta, Inscripciones
 
 router = APIRouter(prefix="/alumno", tags=["alumno"], responses=errores())
 
@@ -114,3 +121,40 @@ def mi_actividad(alumno: AlumnoActual, servicio: Estadisticas) -> list[Actividad
     """Entregas a tiempo, tardías, no entregadas y faltas por periodo (desde MongoDB;
     puede ir un poco atrás de PostgreSQL: ver actualizado_en)."""
     return servicio.mi_actividad(alumno)
+
+
+@router.get("/examenes", response_model=list[ExamenDelAlumno], summary="Mis exámenes")
+def mis_examenes(alumno: AlumnoActual, servicio: Examenes) -> list[ExamenDelAlumno]:
+    """Exámenes de mis grupos: próximo, abierto o cerrado (con la hora del servidor) y mi
+    puntaje si ya lo envié."""
+    return servicio.mis_examenes(alumno)
+
+
+@router.get("/examenes/{examen_id}", response_model=DetalleDeExamen,
+            summary="Ver un examen", responses=errores(NO_ENCONTRADO))
+def examen(examen_id: IdRuta, alumno: AlumnoActual, servicio: Examenes) -> DetalleDeExamen:
+    """En línea: abierto y sin enviar, preguntas sin las correctas; enviado, con las
+    correctas, mis casillas y si acerté; próximo o cerrado sin contestar, sin preguntas.
+    De archivo: el archivo del profe desde que abre y mi entrega con su calificación."""
+    return servicio.detalle(alumno, examen_id)
+
+
+@router.post("/examenes/{examen_id}/intento", response_model=DetalleDeExamen,
+             status_code=status.HTTP_201_CREATED, summary="Contestar un examen",
+             responses=errores(NO_ENCONTRADO, CONFLICTO))
+def contestar_examen(examen_id: IdRuta, datos: IntentoNuevo, alumno: AlumnoActual,
+                     servicio: Examenes) -> DetalleDeExamen:
+    """Solo en línea. Un intento: se envía de una vez y regresa el puntaje (0-10) con las
+    correctas. Cada pregunta vale si marco exactamente sus correctas. 409 si ya lo
+    contesté, no está abierto o es de archivo."""
+    return servicio.contestar(alumno, examen_id, datos)
+
+
+@router.post("/examenes/{examen_id}/entrega", response_model=EntregaDeExamen,
+             status_code=status.HTTP_201_CREATED, summary="Entregar un examen de archivo",
+             responses=errores(NO_ENCONTRADO, CONFLICTO))
+def entregar_examen(examen_id: IdRuta, datos: ArchivoNuevo, alumno: AlumnoActual,
+                    servicio: Examenes) -> EntregaDeExamen:
+    """Solo de archivo, una vez y dentro de la ventana (la hora la pone la base). 409 si ya
+    lo entregué, no está abierto o es en línea."""
+    return servicio.entregar(alumno, examen_id, datos)
