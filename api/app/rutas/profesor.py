@@ -8,10 +8,10 @@ from fastapi import APIRouter, Depends, status
 
 from ..dominio.personas import Profesor, Rol
 from ..esquemas.calificaciones import CalificacionNueva, CalificacionRegistrada
-from ..esquemas.entregas import CalificacionDeEntrega, EntregaCalificada
+from ..esquemas.entregas import CalificacionDeEntrega, EntregaCalificada, EntregaDeTarea
 from ..esquemas.estadisticas import ResumenDeGrupo
 from ..esquemas.profesor import AlumnoDelGrupo, GrupoDelProfesor
-from ..esquemas.tareas import Tarea, TareaNueva
+from ..esquemas.tareas import Tarea, TareaDelGrupo, TareaNueva
 from ..seguridad import requiere_rol
 from .respuestas import CONFLICTO, NO_ENCONTRADO, SIN_ANALITICA, errores
 from .servicios import Estadisticas, IdRuta, Profesores
@@ -33,6 +33,23 @@ def alumnos_de_grupo(grupo_id: IdRuta, profesor: ProfesorActual,
                      servicio: Profesores) -> list[AlumnoDelGrupo]:
     """Lista del grupo con nombre (descifrado solo para sus grupos), promedio y asistencia."""
     return servicio.alumnos_de_grupo(profesor, grupo_id)
+
+
+@router.get("/grupos/{grupo_id}/tareas", response_model=list[TareaDelGrupo],
+            summary="Tareas de mi grupo", responses=errores(NO_ENCONTRADO))
+def tareas_de_grupo(grupo_id: IdRuta, profesor: ProfesorActual,
+                    servicio: Profesores) -> list[TareaDelGrupo]:
+    """Tareas del grupo, de la más reciente a la más vieja, con entregas y sin calificar."""
+    return servicio.tareas_de_grupo(profesor, grupo_id)
+
+
+@router.get("/tareas/{tarea_id}/entregas", response_model=list[EntregaDeTarea],
+            summary="Entregas de una tarea", responses=errores(NO_ENCONTRADO))
+def entregas_de_tarea(tarea_id: IdRuta, profesor: ProfesorActual,
+                      servicio: Profesores) -> list[EntregaDeTarea]:
+    """Quién entregó, cuándo, si fue tardía y su calificación. El entrega_id es el
+    que se usa para calificar."""
+    return servicio.entregas_de_tarea(profesor, tarea_id)
 
 
 @router.post("/grupos/{grupo_id}/tareas", response_model=Tarea,

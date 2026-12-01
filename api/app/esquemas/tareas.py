@@ -28,3 +28,10 @@ class Tarea(Salida):
     fecha_limite: datetime
     margen_tardia_horas: float
     cierre_entrega: datetime
+
+
+class TareaDelGrupo(Tarea):
+    """Tarea vista por su profesor: cuántas entregas tiene y cuántas falta calificar."""
+
+    entregas: int
+    sin_calificar: int
