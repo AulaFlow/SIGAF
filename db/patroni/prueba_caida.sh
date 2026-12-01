@@ -19,6 +19,7 @@ export MSYS_NO_PATHCONV=1
 cd "$(dirname "$0")/.."
 
 F="${1:-a}"
+FM="$(printf "%s" "$F" | tr "[:lower:]" "[:upper:]")"
 NODOS=("pg-$F"1 "pg-$F"2)
 
 lista() { docker compose exec -T "$1" patronictl -c /etc/patroni.yml list -f tsv 2>/dev/null; }
@@ -26,10 +27,10 @@ lider_desde() { lista "$1" | awk -F'\t' '$4=="Leader" && $5=="running" {print $2
 sql() { docker compose exec -T -u postgres "$1" psql -U postgres -d postgres -Atq -v ON_ERROR_STOP=1 -c "$2"; }
 
 PRIMARIO="$(lider_desde "${NODOS[0]}")"
-[ -n "$PRIMARIO" ] || { echo "No hay primario en el fragmento ${F^^}. ¿Está arriba el Docker?"; exit 1; }
+[ -n "$PRIMARIO" ] || { echo "No hay primario en el fragmento ${FM}. ¿Está arriba el Docker?"; exit 1; }
 REPLICA="${NODOS[0]}"; [ "$PRIMARIO" = "${NODOS[0]}" ] && REPLICA="${NODOS[1]}"
 
-echo "== Fragmento ${F^^}: primario = $PRIMARIO, réplica = $REPLICA"
+echo "== Fragmento ${FM}: primario = $PRIMARIO, réplica = $REPLICA"
 lista "$PRIMARIO"
 
 echo

@@ -14,6 +14,9 @@
 #       bash monitoreo/estado.sh                        (monitoreo, issue #26)
 #       docker compose exec respaldos respaldar.sh una  (respaldo ahora mismo)
 #       curl http://localhost:8000/health                (la API, issue #28)
+#
+# Nodo remoto por la VPN (Mac + Fedora, issue #27, D18): docker-compose.vpn.yml.
+# Este archivo levanta solo, sin VPN ni variables extra.
 name: sigaf
 
 x-nodo: &nodo
@@ -33,6 +36,9 @@ x-nodo: &nodo
 
 services:
   # Genera la CA y un certificado por nodo con el script de Ricardo (una vez).
+  # etcd tiene el suyo (TLS mutuo). Si falta etcd.crt los regenera todos y la
+  # CA se conserva. Con docker-compose.vpn.yml (SIGAF_IP_MAC/SIGAF_IP_FEDORA)
+  # también llevan la IP de la VPN y se crean los de pg-a3 y pg-b3 (D18).
   # Además copia SOLO ca.crt (público) al volumen ca-publica (issue #28): así
   # la API puede verificar a los nodos sin tener montados ca.key ni las llaves.
   certificados:
@@ -42,11 +48,16 @@ services:
     command:
       - |
         set -e
-        if [ -f /out/certs/pg-b2.crt ]; then
+        MARCA=etcd
+        [ -n "$${SIGAF_IP_FEDORA:-}" ] && MARCA=pg-b3
+        if [ -f "/out/certs/$$MARCA.crt" ]; then
           echo "certificados ya existen"
         else
           sed 's/\r$$//' /infra/generar_certificados.sh > /out/generar_certificados.sh
-          bash /out/generar_certificados.sh pg-a1 pg-a2 pg-b1 pg-b2
+          SAN_EXTRA="$${SIGAF_IP_MAC:+IP:$$SIGAF_IP_MAC}" bash /out/generar_certificados.sh etcd pg-a1 pg-a2 pg-b1 pg-b2
+          if [ -n "$${SIGAF_IP_FEDORA:-}" ]; then
+            SAN_EXTRA="IP:$$SIGAF_IP_FEDORA" bash /out/generar_certificados.sh pg-a3 pg-b3
+          fi
         fi
         install -m 644 /out/certs/ca.crt /out/ca-publica/ca.crt
     volumes:
@@ -54,6 +65,9 @@ services:
       - certs:/out/certs
       - ca-publica:/out/ca-publica
 
+  # etcd con TLS mutuo (D18): solo entra quien trae un certificado de la CA de
+  # SIGAF. Sin puertos aquí; docker-compose.vpn.yml lo publica en la IP de la
+  # Mac en la VPN para la réplica de Fedora.
   etcd:
     image: gcr.io/etcd-development/etcd:v3.5.17
     restart: unless-stopped
@@ -61,10 +75,17 @@ services:
       - etcd
       - --name=etcd
       - --data-dir=/etcd-data
-      - --listen-client-urls=http://0.0.0.0:2379
-      - --advertise-client-urls=http://etcd:2379
+      - --listen-client-urls=https://0.0.0.0:2379
+      - --advertise-client-urls=https://etcd:2379
+      - --cert-file=/certs/etcd.crt
+      - --key-file=/certs/etcd.key
+      - --trusted-ca-file=/certs/ca.crt
+      - --client-cert-auth
     volumes:
       - etcd:/etcd-data
+      - certs:/certs:ro
+    depends_on:
+      certificados: { condition: service_completed_successfully }
 
   pg-a1:
     <<: *nodo
@@ -175,7 +196,7 @@ services:
       mongo: { condition: service_healthy }
 
 # La red usa 192.168.x para que coincida con el pg_hba.conf de Ricardo
-# (replicación solo desde 192.168.0.0/16 y la VPN 10.8.0.0/24).
+# (replicación solo desde 192.168.0.0/16; por la VPN, ver docker-compose.vpn.yml).
 networks:
   default:
     ipam:

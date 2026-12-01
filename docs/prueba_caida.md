@@ -57,10 +57,28 @@ Los ~19 s salen de `ttl: 20` en Patroni: es lo que espera antes de dar por
 muerto al primario. Bajarlo hace el failover más rápido, pero aumenta el riesgo
 de cambiar de primario por un corte de red de unos segundos.
 
+## Resultado con el nodo remoto (30 nov 2026, Mac + Fedora por la VPN, #27)
+
+Fragmento A con 3 miembros: pg-a1 y pg-a2 en la Mac y pg-a3 en Fedora
+(`nofailover`, `nosync`, D18). Se tumbó el primario `pg-a2` con `docker kill`
+mientras se intentaba un login en la API cada segundo.
+
+| Qué | Resultado |
+|---|---|
+| Failover | pg-a1 promovido en 17 s (TL 2 → 3) |
+| Pérdida de datos | Ninguna: la calificación de prueba sigue ahí |
+| Réplica remota | pg-a3 nunca se promovió; siguió al nuevo primario sola y volvió a `streaming` en TL 3 |
+| Escritura sin réplica síncrona | Se queda esperando (CP estricto): pg-a3 es `nosync`, así que no cuenta |
+| Login de la API (escribe en `bitacora_acceso`) | 7 respuestas 200 y 5 sin respuesta en 3 s, mientras no hubo primario o réplica síncrona; al regresar pg-a2 volvió a responder |
+
+Lo que muestra: la réplica remota no salva las escrituras cuando cae un nodo de
+la Mac (por diseño: `nosync`); sí sobrevive al failover y queda como copia
+fuera de la Mac. Evidencia (con IPs de la tailnet) fuera del repo.
+
 ## Pendiente para las 4 laptops
 
 - Un nodo por laptop: pg-a1 y pg-b1 en dos laptops, pg-a2 y pg-b2 en otras dos,
-  una de ellas remota por la VPN (10.8.0.0/24, ya contemplada en `pg_hba`).
+  una de ellas remota por la VPN (hoy: réplicas pg-a3 y pg-b3 en Fedora, D18).
 - etcd con 3 miembros (uno solo es punto único de falla).
 - Llenar `directorio_fragmento` con `haproxy:5432` (A) y `haproxy:5434` (B) para
   el enrutador de la API (issue #6).
