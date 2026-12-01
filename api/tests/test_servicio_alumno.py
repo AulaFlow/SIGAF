@@ -98,3 +98,20 @@ def test_entregar_fuera_de_tiempo():
     cur.execute = execute
     with pytest.raises(EntregaFueraDeTiempoError, match="tarea 3"):
         ServicioAlumno(bd).entregar(ALUMNO, 3, EntregaNueva())
+
+
+def test_una_tarea_suya_con_entrega():
+    srv, cur = servicio({"tarea_id": 3, "titulo": "P1", "descripcion": "Leer", "materia": "Datos",
+                         "fecha_limite": AHORA, "margen_tardia_horas": Decimal("48"),
+                         "cierre_entrega": AHORA + timedelta(hours=48), "entrega_id": 9,
+                         "entregada_en": AHORA, "estado": "a_tiempo",
+                         "calificacion": Decimal("9.5"), "retroalimentacion": "Bien"})
+    tarea = srv.tarea(ALUMNO, 3)
+    assert tarea.descripcion == "Leer" and tarea.calificacion == 9.5
+    assert cur.sql_de_negocio()[0][1] == (7, 3)        # alumno del token, tarea de la URL
+
+
+def test_una_tarea_ajena_es_no_encontrada():
+    srv, _ = servicio(None)
+    with pytest.raises(NoEncontradoError, match="no es de tus grupos"):
+        srv.tarea(ALUMNO, 3)

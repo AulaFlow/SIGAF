@@ -13,6 +13,7 @@ from app.dominio.personas import Alumno, Profesor
 from app.esquemas.alumno import Pendiente
 from app.esquemas.entregas import EntregaNueva, EntregaRegistrada
 from app.esquemas.tareas import Tarea, TareaNueva
+from app.repositorios.alumno import RepositorioAlumno
 from app.repositorios.entregas import RepositorioEntregas
 from app.repositorios.inscripciones import RepositorioInscripciones
 from app.repositorios.profesor import RepositorioProfesor
@@ -156,4 +157,35 @@ def test_inscribir_con_el_procedimiento(bd_real):
             except ReglaDeNegocioError as e:    # p. ej. grupo sin cupo: también es válido
                 pytest.skip(f"el procedimiento lo rechazó: {e.mensaje}")
             assert inscripcion_id > 0
+            raise Revertir
+
+
+def test_tareas_entregas_y_tarea_del_alumno_sin_dejar_rastro(bd_real, profesor_y_grupo):
+    # Rutas nuevas (#7): el profesor ve sus tareas y entregas; el alumno, su tarea.
+    profesor, grupo_id = profesor_y_grupo
+    with pytest.raises(Revertir):
+        with bd_real.transaccion(profesor) as cur:
+            repo = RepositorioProfesor(cur)
+            tarea = Tarea(**repo.crear_tarea(grupo_id, TareaNueva(
+                titulo="IT-ver", descripcion="Detalle", fecha_limite=datetime.now(UTC)
+                + timedelta(days=2))))
+            cur.execute("SELECT alumno_id FROM inscripcion WHERE grupo_id = %s "
+                        "AND estado = 'activa' LIMIT 1", (grupo_id,))
+            alumno_id = cur.fetchone()["alumno_id"]
+            entregas = RepositorioEntregas(cur)
+            inscripcion_id = entregas.inscripcion_para_tarea(tarea.tarea_id, alumno_id)
+            entrega = entregas.registrar(tarea.tarea_id, inscripcion_id, EntregaNueva())
+
+            assert repo.tarea_es_suya(tarea.tarea_id, profesor.profesor_id)
+            assert not repo.tarea_es_suya(tarea.tarea_id, profesor.profesor_id + 10**9)
+            fila = next(t for t in repo.tareas_de_grupo(grupo_id)
+                        if t["tarea_id"] == tarea.tarea_id)
+            assert (fila["entregas"], fila["sin_calificar"]) == (1, 1)
+            vistas = repo.entregas_de_tarea(profesor.profesor_id, tarea.tarea_id)
+            assert [v["entrega_id"] for v in vistas] == [entrega["entrega_id"]]
+
+            suya = RepositorioAlumno(cur).tarea(alumno_id, tarea.tarea_id)
+            assert suya["descripcion"] == "Detalle"
+            assert suya["entrega_id"] == entrega["entrega_id"]
+            assert RepositorioAlumno(cur).tarea(alumno_id + 10**9, tarea.tarea_id) is None
             raise Revertir

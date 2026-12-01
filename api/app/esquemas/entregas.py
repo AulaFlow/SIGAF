@@ -63,3 +63,18 @@ class EntregaCalificada(Salida):
     entrega_id: int
     calificacion: float
     retroalimentacion: str | None
+
+
+class EntregaDeTarea(Salida):
+    """Una entrega vista por el profesor del grupo (nombre descifrado solo para él)."""
+
+    entrega_id: int                 # el que usa PUT /profesor/entregas/{id}/calificacion
+    alumno_id: int
+    nombre: str
+    apellidos: str
+    entregada_en: datetime
+    estado: Literal["a_tiempo", "tardia"]
+    archivo_ruta: str | None
+    archivo_tipo: str | None
+    calificacion: float | None
+    retroalimentacion: str | None
