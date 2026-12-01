@@ -102,7 +102,9 @@ def test_etl_es_idempotente(repo_lleno: RepositorioMongo):
 def test_etl_reporta_el_fragmento_que_falla(repo: RepositorioMongo):
     with pytest.raises(ETLError, match="fragmento B"):
         ProcesoETL(repo).ejecutar([FuenteFalsa("A", 1, "CCB"), FuenteRota("B", 2, "CCEA", 1000)])
-    assert repo.contar("resumen_grupo") == 6   # A quedó cargado (consistencia eventual)
+    # A quedó cargado (consistencia eventual). De B no se escribe nada: el ETL primero
+    # extrae y valida todo el fragmento y solo después escribe (antes quedaban sus 3 grupos).
+    assert repo.contar("resumen_grupo") == 3
 
 
 def test_resultado_por_coleccion():

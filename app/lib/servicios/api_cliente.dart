@@ -38,6 +38,8 @@ class ApiCliente {
       r =
           await (method == 'GET'
                   ? c.get(uri, headers: headers)
+                  : method == 'PUT'
+                  ? c.put(uri, headers: headers, body: jsonEncode(body))
                   : c.post(uri, headers: headers, body: jsonEncode(body)))
               .timeout(const Duration(seconds: 10));
     } on TimeoutException {

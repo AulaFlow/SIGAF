@@ -37,7 +37,7 @@ def test_copia_primero_los_padres():
     for regla in plan.ORDEN_COPIA:
         if regla.filtro == "grupo_id IS NULL":   # avisos generales: no apuntan a ningún grupo
             continue
-        faltan = esquema[regla.tabla] - vistas - {"directorio_fragmento", *plan.SOLO_EN_A}
+        faltan = esquema[regla.tabla] - vistas - {"directorio_fragmento"}
         assert not faltan, f"{regla.tabla} se copia antes que {faltan}"
         vistas.add(regla.tabla)
 

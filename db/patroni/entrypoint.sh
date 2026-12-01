@@ -1,7 +1,22 @@
 #!/bin/bash
 # Arranca un nodo: prepara certificados y datos, escribe la config de Patroni
 # y lanza Patroni como usuario postgres. Variables: NODO, FRAGMENTO, contraseñas.
+# Nodo remoto por la VPN (issue #27, D18), todas opcionales:
+#   SIGAF_PG_CONNECT   IP:puerto de la VPN con que otros nodos replican de este
+#   SIGAF_API_CONNECT  IP:puerto de la VPN del REST de Patroni (lo revisa HAProxy)
+#   SIGAF_ETCD         dónde está etcd (en Fedora: IP de la Mac en la VPN)
+#   SIGAF_NOFAILOVER / SIGAF_NOSYNC  true en la réplica remota
+#   SIGAF_IP_FEDORA    única IP de la VPN de la que se acepta replicación
 set -euo pipefail
+PG_CONNECT="${SIGAF_PG_CONNECT:-$NODO:5432}"
+API_CONNECT="${SIGAF_API_CONNECT:-$NODO:8008}"
+ETCD="${SIGAF_ETCD:-etcd:2379}"
+NOFAILOVER="${SIGAF_NOFAILOVER:-false}"
+NOSYNC="${SIGAF_NOSYNC:-false}"
+HBA_VPN=""
+if [ -n "${SIGAF_IP_FEDORA:-}" ]; then
+    HBA_VPN="- hostssl replication sigaf_replicador ${SIGAF_IP_FEDORA}/32 scram-sha-256"
+fi
 
 # 1. Certificados TLS (los genera el servicio "certificados"). PostgreSQL
 #    exige que la llave sea del usuario postgres y no la lean otros.
@@ -19,9 +34,20 @@ scope: sigaf-${FRAGMENTO}
 name: ${NODO}
 restapi:
   listen: 0.0.0.0:8008
-  connect_address: ${NODO}:8008
+  connect_address: ${API_CONNECT}
+# etcd con TLS mutuo (D18): el certificado del nodo también es su credencial.
+# use_proxies: no pedirle a etcd su lista de miembros (anuncia "etcd:2379",
+# nombre que en Fedora no existe).
 etcd3:
-  hosts: etcd:2379
+  hosts: ${ETCD}
+  protocol: https
+  cacert: /run/certs/ca.crt
+  cert: /run/certs/nodo.crt
+  key: /run/certs/nodo.key
+  use_proxies: true
+tags:
+  nofailover: ${NOFAILOVER}
+  nosync: ${NOSYNC}
 bootstrap:
   dcs:
     ttl: 20
@@ -45,7 +71,7 @@ bootstrap:
   post_bootstrap: /usr/local/bin/post_bootstrap.sh
 postgresql:
   listen: 0.0.0.0:5432
-  connect_address: ${NODO}:5432
+  connect_address: ${PG_CONNECT}
   data_dir: /var/lib/postgresql/data/pgdata
   pgpass: /tmp/pgpass
   use_unix_socket: true          # Patroni entra por socket local: regla "local all postgres peer"
@@ -77,13 +103,16 @@ postgresql:
     - host all sigaf_dba 127.0.0.1/32 scram-sha-256
     # Patroni revisa su propia réplica por 127.0.0.1 (también con TLS)
     - hostssl replication sigaf_replicador 127.0.0.1/32 scram-sha-256
-    - hostssl replication sigaf_replicador 192.168.0.0/16 scram-sha-256
-    - hostssl replication sigaf_replicador 10.8.0.0/24 scram-sha-256
+    # Solo la red de Docker del compose (issue #43, D19); antes 192.168.0.0/16
+    # también cubría la LAN.
+    - hostssl replication sigaf_replicador 192.168.77.0/24 scram-sha-256
+    # Réplica remota por la VPN: solo la IP de Fedora (D18)
+    ${HBA_VPN}
     - hostssl all sigaf_api_svc 0.0.0.0/0 scram-sha-256
     - hostssl all sigaf_etl_svc 0.0.0.0/0 scram-sha-256
     - hostssl all sigaf_dba 0.0.0.0/0 scram-sha-256
     # Respaldos (issue #26): solo desde la red de Docker/LAN y solo con TLS
-    - hostssl all sigaf_respaldo 192.168.0.0/16 scram-sha-256
+    - hostssl all sigaf_respaldo 192.168.77.0/24 scram-sha-256
     - hostnossl all all 0.0.0.0/0 reject
     - host all all 0.0.0.0/0 reject
 YAML

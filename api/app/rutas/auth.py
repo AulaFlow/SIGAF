@@ -5,12 +5,14 @@ from __future__ import annotations
 from fastapi import APIRouter, Request
 
 from ..esquemas.auth import Login, Token
+from ..esquemas.errores import ErrorDeValidacion
 from .respuestas import CREDENCIALES
 from .servicios import Autenticacion
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
-FORMATO_INVALIDO = {422: {"description": "Correo o contraseña con formato inválido"}}
+FORMATO_INVALIDO = {422: {"description": "Correo o contraseña con formato inválido",
+                          "model": ErrorDeValidacion}}
 
 
 @router.post("/login", response_model=Token, summary="Iniciar sesión",
