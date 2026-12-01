@@ -24,6 +24,7 @@ SQLSTATE_ENTREGA_FUERA_DE_TIEMPO = "SG001"   # propio, lo lanza trg_estado_entre
 SQLSTATE_REGLA = "P0001"                     # RAISE EXCEPTION genérico
 SQLSTATE_NO_ENCONTRADO = "P0002"
 SQLSTATE_UNICO = "23505"                     # unique_violation
+SQLSTATE_LLAVE_FORANEA = "23503"             # foreign_key_violation (#62)
 SQLSTATE_CHECK = "23514"                     # check_violation
 
 
@@ -47,6 +48,9 @@ def traducir_error_bd(error: psycopg.Error) -> SigafError | None:
         if tabla == "inscripcion":
             return InscripcionDuplicadaError("El alumno ya está inscrito en ese grupo")
         return RegistroDuplicadoError("Ya existe un registro igual")
+    if estado == SQLSTATE_LLAVE_FORANEA:
+        # P. ej. un grupo con un profesor que no existe o vive en otro fragmento (#62).
+        return NoEncontradoError("Un registro relacionado no existe (revisa los ids)")
     if estado == SQLSTATE_CHECK:
         if "calificacion" in restriccion:
             return CalificacionInvalidaError("La calificación debe estar entre 0 y 10")
