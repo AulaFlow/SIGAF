@@ -111,7 +111,7 @@ Un sha256 solo detecta daños accidentales: quien altere un `.dump` también pue
 | Pieza | Dónde |
 | --- | --- |
 | Llave privada | Fuera del repo (ruta en `SIGAF_LLAVE_FIRMA_RESPALDOS` de `db/.env`), montada como secreto de compose |
-| Llave pública | `db/respaldos/firma_respaldos.pub` (en el repo) |
+| Llave pública | Junto a la privada, fuera del repo; ruta en `SIGAF_PUB_FIRMA_RESPALDOS` de `db/.env`, montada en `/firma/firma_respaldos.pub` (`PUBLICA_FIRMA`). Sin la variable, `db/respaldos/firma_respaldos.pub` (la de Ricardo) |
 | Firma | `respaldar.sh`, al crear cada respaldo (`openssl pkeyutl -sign`) |
 | Verificación | `respaldos/verificar_respaldo.sh` (la usa `probar_restauracion.sh` antes de restaurar) |
 
@@ -122,7 +122,9 @@ cd db
 bash respaldos/generar_llave_firma.sh ../../sigaf-secretos/firma_respaldos.key
 ```
 
-Escribe la ruta que imprime en `SIGAF_LLAVE_FIRMA_RESPALDOS` de `db/.env` y recrea el servicio (`docker compose up -d respaldos`). Sin esa variable el compose no arranca. La llave pública que se sube al repo es la de la máquina que hace los respaldos de la demo.
+Escribe las dos rutas que imprime en `SIGAF_LLAVE_FIRMA_RESPALDOS` y `SIGAF_PUB_FIRMA_RESPALDOS` de `db/.env` y recrea el servicio (`docker compose up -d respaldos`). Sin la de la privada el compose no arranca.
+
+**Cada PC con su llave (D16, 1 dic).** Ninguna llave privada sale de su PC. Cada quien verifica sus propios respaldos con su `.pub`; el script ya no sobrescribe `db/respaldos/firma_respaldos.pub`, que se queda como la de Ricardo. Al arrancar, `respaldar.sh` revisa que la privada y la pública sean pareja y, si no, deja `ERROR llaves` en el log (los respaldos se siguen haciendo). Un respaldo de otra PC no se verifica con tu `.pub`: hay que usar la de esa PC.
 
 Prueba de que detecta alteraciones (sobre una copia; el original no se toca):
 

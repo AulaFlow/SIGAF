@@ -9,6 +9,8 @@
 #    Sin esto, quien altere el .dump también puede recalcular su sha256.
 # 2. Integridad: el .dump coincide con el sha256 firmado.
 # Sale con 0 solo si pasan las dos.
+# La llave pública es PUBLICA_FIRMA (el compose pone la .pub de esta PC, D16);
+# sin la variable, la del repo.
 # =====================================================================
 set -uo pipefail
 
@@ -21,10 +23,10 @@ done
 
 if ! openssl pkeyutl -verify -pubin -inkey "$PUBLICA" -rawin \
         -in "$ARCHIVO.sha256" -sigfile "$ARCHIVO.sha256.sig" >/dev/null 2>&1; then
-    echo "FALLA: la firma de $(basename "$ARCHIVO").sha256 no es válida (alterado o firmado con otra llave)"
+    echo "FALLA: la firma de $(basename "$ARCHIVO").sha256 no es válida con $PUBLICA (alterado o firmado con otra llave)"
     exit 1
 fi
-echo "OK firma: $(basename "$ARCHIVO").sha256 lo firmó la llave del proyecto"
+echo "OK firma: $(basename "$ARCHIVO").sha256 lo firmó la llave de $PUBLICA"
 
 if ! (cd "$(dirname "$ARCHIVO")" && sha256sum --quiet -c "$(basename "$ARCHIVO").sha256" >/dev/null 2>&1); then
     echo "FALLA: $(basename "$ARCHIVO") no coincide con su sha256 firmado (el respaldo cambió)"
