@@ -49,6 +49,53 @@ SQL_MIS_ENTREGAS = """
     ORDER BY e.entregada_en DESC
 """
 
+# Materias inscritas (activas) con su profe. El correo del profe es institucional.
+SQL_MIS_MATERIAS = """
+    SELECT i.inscripcion_id, g.grupo_id, g.clave AS grupo, m.clave AS materia_clave,
+           m.nombre AS materia, pe.clave AS periodo, p.profesor_id,
+           p.nombre AS profesor_nombre, p.apellidos AS profesor_apellidos,
+           u.correo AS profesor_correo
+    FROM inscripcion i
+    JOIN grupo g    ON g.grupo_id = i.grupo_id
+    JOIN materia m  ON m.materia_id = g.materia_id
+    JOIN periodo pe ON pe.periodo_id = g.periodo_id
+    JOIN profesor p ON p.profesor_id = g.profesor_id
+    JOIN usuario u  ON u.usuario_id = p.usuario_id
+    WHERE i.alumno_id = %s AND i.estado = 'activa'
+    ORDER BY m.nombre
+"""
+
+SQL_MIS_HORARIOS = """
+    SELECT h.grupo_id, h.dia_semana, h.hora_inicio, h.hora_fin, h.aula
+    FROM horario h
+    JOIN inscripcion i ON i.grupo_id = h.grupo_id
+    WHERE i.alumno_id = %s AND i.estado = 'activa'
+    ORDER BY h.dia_semana, h.hora_inicio
+"""
+
+# Solo si el profe imparte al menos un grupo donde el alumno está inscrito (activo):
+# un alumno no puede consultar a cualquier profesor.
+SQL_PERFIL_PROFESOR = """
+    SELECT p.profesor_id, p.nombre, p.apellidos, u.correo, c.nombre AS centro
+    FROM profesor p
+    JOIN usuario u          ON u.usuario_id = p.usuario_id
+    JOIN centro_academico c ON c.centro_academico_id = p.centro_academico_id
+    WHERE p.profesor_id = %s
+      AND EXISTS (SELECT 1 FROM grupo g
+                  JOIN inscripcion i ON i.grupo_id = g.grupo_id
+                  WHERE g.profesor_id = p.profesor_id AND i.alumno_id = %s
+                    AND i.estado = 'activa')
+"""
+
+SQL_MATERIAS_EN_COMUN = """
+    SELECT m.nombre AS materia, g.clave AS grupo
+    FROM grupo g
+    JOIN inscripcion i ON i.grupo_id = g.grupo_id
+    JOIN materia m     ON m.materia_id = g.materia_id
+    WHERE g.profesor_id = %s AND i.alumno_id = %s AND i.estado = 'activa'
+    ORDER BY m.nombre
+"""
+
 SQL_SITUACION = """
     SELECT materias_aprobadas, materias_reprobadas, creditos_aprobados, promedio_general
     FROM v_situacion_academica
@@ -79,6 +126,22 @@ class RepositorioAlumno:
 
     def mis_entregas(self, alumno_id: int) -> list[dict]:
         self._cur.execute(SQL_MIS_ENTREGAS, (alumno_id,))
+        return self._cur.fetchall()
+
+    def mis_materias(self, alumno_id: int) -> list[dict]:
+        self._cur.execute(SQL_MIS_MATERIAS, (alumno_id,))
+        return self._cur.fetchall()
+
+    def mis_horarios(self, alumno_id: int) -> list[dict]:
+        self._cur.execute(SQL_MIS_HORARIOS, (alumno_id,))
+        return self._cur.fetchall()
+
+    def perfil_de_profesor(self, alumno_id: int, profesor_id: int) -> dict | None:
+        self._cur.execute(SQL_PERFIL_PROFESOR, (profesor_id, alumno_id))
+        return self._cur.fetchone()
+
+    def materias_en_comun(self, alumno_id: int, profesor_id: int) -> list[dict]:
+        self._cur.execute(SQL_MATERIAS_EN_COMUN, (profesor_id, alumno_id))
         return self._cur.fetchall()
 
     def situacion(self, alumno_id: int) -> dict | None:

@@ -5,9 +5,14 @@ from ..dominio.excepciones import NoEncontradoError
 from ..dominio.personas import Alumno
 from ..esquemas.alumno import (
     EntregaDelAlumno,
+    Horario,
     MateriaBoleta,
+    MateriaEnComun,
+    MateriaInscrita,
     MisDatos,
     Pendiente,
+    PerfilDeProfesor,
+    ProfesorDeMateria,
     SituacionAcademica,
     TareaDelAlumno,
 )
@@ -59,6 +64,36 @@ class ServicioAlumno:
         with self._bd.transaccion(alumno) as cur:
             filas = RepositorioAsistencias(cur).del_alumno(alumno.alumno_id)
         return [AsistenciaDelAlumno(**f) for f in filas]
+
+    def mis_materias(self, alumno: Alumno) -> list[MateriaInscrita]:
+        with self._bd.transaccion(alumno) as cur:
+            repo = RepositorioAlumno(cur)
+            filas = repo.mis_materias(alumno.alumno_id)
+            horarios = repo.mis_horarios(alumno.alumno_id)
+        por_grupo: dict[int, list[Horario]] = {}
+        for h in horarios:
+            por_grupo.setdefault(h["grupo_id"], []).append(Horario(**h))
+        return [
+            MateriaInscrita(
+                inscripcion_id=f["inscripcion_id"], grupo_id=f["grupo_id"], grupo=f["grupo"],
+                materia_clave=f["materia_clave"], materia=f["materia"], periodo=f["periodo"],
+                profesor=ProfesorDeMateria(
+                    profesor_id=f["profesor_id"], nombre=f["profesor_nombre"],
+                    apellidos=f["profesor_apellidos"], correo=f["profesor_correo"]),
+                horario=por_grupo.get(f["grupo_id"], []),
+            )
+            for f in filas
+        ]
+
+    def perfil_de_profesor(self, alumno: Alumno, profesor_id: int) -> PerfilDeProfesor:
+        with self._bd.transaccion(alumno) as cur:
+            repo = RepositorioAlumno(cur)
+            fila = repo.perfil_de_profesor(alumno.alumno_id, profesor_id)
+            if fila is None:
+                # Mismo mensaje si no existe o si no le da clases: no revela otros profes.
+                raise NoEncontradoError("El profesor no existe o no te da clases")
+            materias = repo.materias_en_comun(alumno.alumno_id, profesor_id)
+        return PerfilDeProfesor(**fila, materias_en_comun=[MateriaEnComun(**m) for m in materias])
 
     def situacion(self, alumno: Alumno) -> SituacionAcademica:
         with self._bd.transaccion(alumno) as cur:

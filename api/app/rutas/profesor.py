@@ -12,11 +12,18 @@ from ..esquemas.asistencias import AsistenciaDelGrupo, ListaDeAsistencia, ListaR
 from ..esquemas.calificaciones import CalificacionNueva, CalificacionRegistrada
 from ..esquemas.entregas import CalificacionDeEntrega, EntregaCalificada, EntregaDeTarea
 from ..esquemas.estadisticas import ResumenDeGrupo
+from ..esquemas.examenes import (
+    EntregaDeExamenCalificada,
+    ExamenCreado,
+    ExamenDelGrupo,
+    ExamenNuevo,
+    ResultadoDeAlumno,
+)
 from ..esquemas.profesor import AlumnoDelGrupo, GrupoDelProfesor
 from ..esquemas.tareas import Tarea, TareaDelGrupo, TareaNueva
 from ..seguridad import requiere_rol
 from .respuestas import CONFLICTO, NO_ENCONTRADO, SIN_ANALITICA, errores
-from .servicios import Estadisticas, IdRuta, Profesores
+from .servicios import Estadisticas, Examenes, IdRuta, Profesores
 
 router = APIRouter(prefix="/profesor", tags=["profesor"], responses=errores())
 
@@ -103,3 +110,42 @@ def resumen_de_grupo(grupo_id: IdRuta, profesor: ProfesorActual,
                      servicio: Estadisticas) -> list[ResumenDeGrupo]:
     """Promedio, % de aprobados y % de asistencia del grupo (desde MongoDB)."""
     return servicio.resumen_de_grupo(profesor, grupo_id)
+
+
+@router.post("/grupos/{grupo_id}/examenes", response_model=ExamenCreado,
+             status_code=status.HTTP_201_CREATED, summary="Crear un examen",
+             responses=errores(NO_ENCONTRADO))
+def crear_examen(grupo_id: IdRuta, datos: ExamenNuevo, profesor: ProfesorActual,
+                 servicio: Examenes) -> ExamenCreado:
+    """tipo en_linea: preguntas con 2 a 6 opciones y al menos una correcta (si hay varias,
+    el alumno tiene que marcar exactamente esas). tipo archivo: el archivo ya subido y sin
+    preguntas. Un solo intento o entrega por alumno. Se guarda todo o nada."""
+    return servicio.crear(profesor, grupo_id, datos)
+
+
+@router.get("/grupos/{grupo_id}/examenes", response_model=list[ExamenDelGrupo],
+            summary="Exámenes de mi grupo", responses=errores(NO_ENCONTRADO))
+def examenes_de_grupo(grupo_id: IdRuta, profesor: ProfesorActual,
+                      servicio: Examenes) -> list[ExamenDelGrupo]:
+    """Del más reciente al más viejo, con cuántos lo enviaron, cuántas entregas de archivo
+    faltan por calificar y el promedio."""
+    return servicio.de_grupo(profesor, grupo_id)
+
+
+@router.get("/examenes/{examen_id}/resultados", response_model=list[ResultadoDeAlumno],
+            summary="Resultados de un examen", responses=errores(NO_ENCONTRADO))
+def resultados_de_examen(examen_id: IdRuta, profesor: ProfesorActual,
+                         servicio: Examenes) -> list[ResultadoDeAlumno]:
+    """Todos los inscritos; enviado_en y puntaje en null si no lo contestó. En los de
+    archivo trae entrega_examen_id (para calificar) y el archivo del alumno."""
+    return servicio.resultados(profesor, examen_id)
+
+
+@router.put("/entregas-examen/{entrega_examen_id}/calificacion",
+            response_model=EntregaDeExamenCalificada,
+            summary="Calificar un examen de archivo", responses=errores(NO_ENCONTRADO))
+def calificar_examen(entrega_examen_id: IdRuta, datos: CalificacionDeEntrega,
+                     profesor: ProfesorActual,
+                     servicio: Examenes) -> EntregaDeExamenCalificada:
+    """Calificación 0-10 y retroalimentación. Se puede corregir después."""
+    return servicio.calificar_entrega(profesor, entrega_examen_id, datos)
