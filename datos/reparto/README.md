@@ -28,7 +28,7 @@ generador de Ricardo ──► fragmento A (6 centros) ──COPY──► fragm
 |---|---|---|
 | Replicadas (catálogos) | rol, usuario, centro_academico, carrera, periodo, materia, avisos generales, directorio_fragmento | En los dos |
 | Fragmentadas por centro | profesor, alumno, alumno_datos_personales, grupo, horario, tarea, examen, pregunta, opcion, inscripcion, intento_examen, respuesta, calificacion, bitacora_calificacion, entrega, asistencia, avisos de grupo, notificacion | Solo en el fragmento de su centro |
-| Fuera de alcance (Mensajería) | conversacion, participante_conversacion, mensaje | Solo en A |
+| Mensajería (#7, db/12) | conversacion (la de grupo con su grupo, la directa con su alumno), participante_conversacion, mensaje | Solo en el fragmento de su conversación |
 
 Las reglas están en `reparto/plan.py`. Los triggers de la base siguen activos al copiar; por eso
 `tarea` se copia antes que `inscripcion` (si no, se repetirían notificaciones) y la bitácora de

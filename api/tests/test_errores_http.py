@@ -8,6 +8,7 @@ import asyncio
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from pydantic import BaseModel
 from starlette.requests import Request
 
 from app.dominio.excepciones import (
@@ -26,7 +27,9 @@ from app.dominio.excepciones import (
 from app.errores_http import (
     MENSAJE_INTERNO,
     MENSAJE_NO_DISPONIBLE,
+    MENSAJE_VALIDACION,
     manejar_error_de_negocio,
+    manejar_validacion,
     registrar_manejadores,
 )
 
@@ -108,3 +111,55 @@ def test_credenciales_invalidas_es_401_con_www_authenticate():
 def test_los_demas_errores_no_mandan_www_authenticate():
     r = _cliente(NoEncontradoError("No existe")).get("/falla")
     assert "www-authenticate" not in r.headers
+
+
+# --- 422 de validación: mismo formato y sin regresar lo que mandó el cliente ---------
+
+class _Login(BaseModel):
+    correo: str
+    contrasena: str
+    edad: int
+
+
+def _cliente_validacion() -> TestClient:
+    app = FastAPI()
+    registrar_manejadores(app)
+
+    @app.post("/entrar")
+    def entrar(datos: _Login) -> dict[str, str]:
+        return {"ok": datos.correo}
+
+    return TestClient(app)
+
+
+def test_validacion_usa_el_formato_del_proyecto_y_marca_los_campos():
+    r = _cliente_validacion().post("/entrar", json={"correo": "a@b.c", "edad": "no"})
+    assert r.status_code == 422
+    cuerpo = r.json()
+    assert cuerpo["error"] == "dato_invalido" and cuerpo["mensaje"] == MENSAJE_VALIDACION
+    assert {c["campo"] for c in cuerpo["campos"]} == {"contrasena", "edad"}
+    assert all(set(c) == {"campo", "motivo"} for c in cuerpo["campos"])
+    assert "detail" not in cuerpo
+
+
+def test_validacion_no_regresa_la_contrasena_ni_el_input():
+    # Hallazgo de seguridad: el 422 por defecto de FastAPI repetía la contraseña en "input".
+    secreta = "MiContraseñaSecreta-123"
+    r = _cliente_validacion().post("/entrar", json={"correo": "a@b.c", "contrasena": secreta,
+                                                    "edad": "no-es-numero"})
+    assert r.status_code == 422
+    assert secreta not in r.text
+    assert "no-es-numero" not in r.text
+    assert '"input"' not in r.text and '"ctx"' not in r.text
+
+
+def test_cuerpo_que_no_es_objeto_se_marca_como_cuerpo():
+    r = _cliente_validacion().post("/entrar", json=["no", "es", "objeto"])
+    assert r.status_code == 422
+    assert r.json()["campos"][0]["campo"] == "cuerpo"
+
+
+def test_manejador_de_validacion_ante_otra_excepcion_es_500():
+    peticion = Request({"type": "http", "method": "GET", "path": "/x", "headers": []})
+    respuesta = asyncio.run(manejar_validacion(peticion, ValueError("x")))
+    assert respuesta.status_code == 500

@@ -11,8 +11,9 @@ Hay dos tipos de tablas:
 * **Fragmentadas** por ``centro_academico_id`` (fragmentación horizontal
   derivada): cada fila vive SOLO en el fragmento de su centro.
 
-La mensajería (conversacion, participante_conversacion, mensaje) quedó fuera
-del alcance del proyecto, así que se queda en el fragmento A.
+La mensajería (#7, db/12) también se fragmenta: el chat de grupo va con su
+grupo y el directo con su alumno (alumno y profesor comparten un grupo, así que
+son del mismo centro). Sus participantes y mensajes van con su conversación.
 """
 
 from __future__ import annotations
@@ -32,6 +33,11 @@ _ALUMNOS = ("SELECT a.alumno_id FROM sigaf.alumno a JOIN sigaf.carrera ca USING 
 _EXAMENES = f"SELECT examen_id FROM sigaf.examen WHERE grupo_id IN ({_GRUPOS})"  # nosec B608
 _PREGUNTAS = f"SELECT pregunta_id FROM sigaf.pregunta WHERE examen_id IN ({_EXAMENES})"  # nosec B608
 _INTENTOS = f"SELECT intento_id FROM sigaf.intento_examen WHERE inscripcion_id IN ({_INSCRIPCIONES})"  # nosec B608
+_CONVERSACIONES = (
+    "SELECT conversacion_id FROM sigaf.conversacion "
+    f"WHERE (tipo = 'grupo' AND grupo_id IN ({_GRUPOS})) "  # nosec B608
+    f"OR (tipo = 'directa' AND alumno_id IN ({_ALUMNOS}))"  # nosec B608
+)
 _USUARIOS_DEL_CENTRO = (
     "SELECT a.usuario_id FROM sigaf.alumno a JOIN sigaf.carrera ca USING (carrera_id) "
     "WHERE ca.centro_academico_id = ANY({c}) "
@@ -88,6 +94,9 @@ FRAGMENTADAS: tuple[Regla, ...] = (
     Regla("entrega", "centro_academico_id = ANY({c})"),
     Regla("asistencia", "centro_academico_id = ANY({c})"),
     Regla("aviso", f"grupo_id IN ({_GRUPOS})"),
+    Regla("conversacion", f"conversacion_id IN ({_CONVERSACIONES})"),
+    Regla("participante_conversacion", f"conversacion_id IN ({_CONVERSACIONES})"),
+    Regla("mensaje", f"conversacion_id IN ({_CONVERSACIONES})"),
     Regla("notificacion", f"usuario_id IN ({_USUARIOS_DEL_CENTRO})"),
 )
 
@@ -107,13 +116,10 @@ def _orden_borrado() -> tuple[Regla, ...]:
 
 ORDEN_BORRADO: tuple[Regla, ...] = _orden_borrado()
 
-# Se quedan solo en A (módulo de Mensajería fuera del alcance).
-SOLO_EN_A: tuple[str, ...] = ("conversacion", "participante_conversacion", "mensaje")
-
 # Al crear filas nuevas, B usa ids desde aquí para no chocar con los de A
 # (si chocaran, el ETL a MongoDB mezclaría registros de los dos fragmentos).
 INICIO_IDS_B = 1_000_000_000
 
 
 def tablas_cubiertas() -> set[str]:
-    return {r.tabla for r in ORDEN_COPIA} | set(SOLO_EN_A) | {"directorio_fragmento"}
+    return {r.tabla for r in ORDEN_COPIA} | {"directorio_fragmento"}

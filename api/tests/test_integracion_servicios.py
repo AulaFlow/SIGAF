@@ -6,14 +6,20 @@ dentro de una transacción que termina en rollback: no dejan rastro.
 
 from datetime import UTC, datetime, timedelta
 
+import psycopg
 import pytest
 
 from app.dominio.excepciones import NoEncontradoError, ReglaDeNegocioError
 from app.dominio.personas import Alumno, Profesor
 from app.esquemas.alumno import Pendiente
+from app.esquemas.asistencias import hoy_escolar
 from app.esquemas.entregas import EntregaNueva, EntregaRegistrada
+from app.esquemas.examenes import ExamenNuevo
 from app.esquemas.tareas import Tarea, TareaNueva
+from app.repositorios.alumno import RepositorioAlumno
+from app.repositorios.asistencias import RepositorioAsistencias
 from app.repositorios.entregas import RepositorioEntregas
+from app.repositorios.examenes import RepositorioExamenes
 from app.repositorios.inscripciones import RepositorioInscripciones
 from app.repositorios.profesor import RepositorioProfesor
 from app.servicios.alumno import ServicioAlumno
@@ -144,6 +150,8 @@ def test_inscribir_con_el_procedimiento(bd_real):
                                   WHERE i.alumno_id = a.alumno_id AND i.estado = 'activa'
                                     AND g2.materia_id = g.materia_id
                                     AND g2.periodo_id = g.periodo_id)
+                  AND (SELECT count(*) FROM inscripcion i3
+                       WHERE i3.grupo_id = g.grupo_id AND i3.estado = 'activa') < g.cupo
                 LIMIT 1""")
             caso = cur.fetchone()
             if caso is None:
@@ -154,4 +162,180 @@ def test_inscribir_con_el_procedimiento(bd_real):
             except ReglaDeNegocioError as e:    # p. ej. grupo sin cupo: también es válido
                 pytest.skip(f"el procedimiento lo rechazó: {e.mensaje}")
             assert inscripcion_id > 0
+            raise Revertir
+
+
+def test_tareas_entregas_y_tarea_del_alumno_sin_dejar_rastro(bd_real, profesor_y_grupo):
+    # Rutas nuevas (#7): el profesor ve sus tareas y entregas; el alumno, su tarea.
+    profesor, grupo_id = profesor_y_grupo
+    with pytest.raises(Revertir):
+        with bd_real.transaccion(profesor) as cur:
+            repo = RepositorioProfesor(cur)
+            tarea = Tarea(**repo.crear_tarea(grupo_id, TareaNueva(
+                titulo="IT-ver", descripcion="Detalle", fecha_limite=datetime.now(UTC)
+                + timedelta(days=2))))
+            cur.execute("SELECT alumno_id FROM inscripcion WHERE grupo_id = %s "
+                        "AND estado = 'activa' LIMIT 1", (grupo_id,))
+            alumno_id = cur.fetchone()["alumno_id"]
+            entregas = RepositorioEntregas(cur)
+            inscripcion_id = entregas.inscripcion_para_tarea(tarea.tarea_id, alumno_id)
+            entrega = entregas.registrar(tarea.tarea_id, inscripcion_id, EntregaNueva())
+
+            assert repo.tarea_es_suya(tarea.tarea_id, profesor.profesor_id)
+            assert not repo.tarea_es_suya(tarea.tarea_id, profesor.profesor_id + 10**9)
+            fila = next(t for t in repo.tareas_de_grupo(grupo_id)
+                        if t["tarea_id"] == tarea.tarea_id)
+            assert (fila["entregas"], fila["sin_calificar"]) == (1, 1)
+            vistas = repo.entregas_de_tarea(profesor.profesor_id, tarea.tarea_id)
+            assert [v["entrega_id"] for v in vistas] == [entrega["entrega_id"]]
+
+            suya = RepositorioAlumno(cur).tarea(alumno_id, tarea.tarea_id)
+            assert suya["descripcion"] == "Detalle"
+            assert suya["entrega_id"] == entrega["entrega_id"]
+            assert RepositorioAlumno(cur).tarea(alumno_id + 10**9, tarea.tarea_id) is None
+            raise Revertir
+
+
+def test_asistencias_y_mis_entregas_sin_dejar_rastro(bd_real, profesor_y_grupo):
+    # Asistencias y "mis entregas" (#7) contra el esquema real, con rollback.
+    profesor, grupo_id = profesor_y_grupo
+    hoy = hoy_escolar()   # el día en México, como el trigger de db/11
+    with pytest.raises(Revertir):
+        with bd_real.transaccion(profesor) as cur:
+            cur.execute("SELECT alumno_id FROM inscripcion WHERE grupo_id = %s "
+                        "AND estado = 'activa' LIMIT 1", (grupo_id,))
+            alumno_id = cur.fetchone()["alumno_id"]
+            asis = RepositorioAsistencias(cur)
+            assert asis.registrar(grupo_id, alumno_id, hoy, "falta")
+            assert asis.registrar(grupo_id, alumno_id, hoy, "retardo")     # se corrige
+            assert not asis.registrar(grupo_id, alumno_id + 10**9, hoy, "falta")
+            lista = {f["alumno_id"]: f["estado"] for f in asis.del_grupo(
+                profesor.profesor_id, grupo_id, hoy)}
+            assert lista[alumno_id] == "retardo"
+            suyas = [f for f in asis.del_alumno(alumno_id) if f["fecha"] == hoy]
+            assert [f["estado"] for f in suyas] == ["retardo"]
+            assert suyas[0]["porcentaje_materia"] is not None
+
+            tarea = Tarea(**RepositorioProfesor(cur).crear_tarea(grupo_id, TareaNueva(
+                titulo="IT-mis", fecha_limite=datetime.now(UTC) + timedelta(days=1))))
+            entregas = RepositorioEntregas(cur)
+            inscripcion_id = entregas.inscripcion_para_tarea(tarea.tarea_id, alumno_id)
+            entrega = entregas.registrar(tarea.tarea_id, inscripcion_id, EntregaNueva())
+            mias = RepositorioAlumno(cur).mis_entregas(alumno_id)
+            assert mias[0]["entrega_id"] == entrega["entrega_id"]
+            raise Revertir
+
+
+def test_mis_materias_y_perfil_del_profe(bd_real, alumno):
+    srv = ServicioAlumno(bd_real)
+    materias = srv.mis_materias(alumno)
+    assert materias and all(m.profesor.correo for m in materias)
+    perfil = srv.perfil_de_profesor(alumno, materias[0].profesor.profesor_id)
+    assert perfil.materias_en_comun and perfil.correo == materias[0].profesor.correo
+    with pytest.raises(NoEncontradoError):
+        srv.perfil_de_profesor(alumno, 9_000_000_000)
+
+
+def test_examen_en_linea_todo_o_nada_y_un_intento_sin_dejar_rastro(bd_real, profesor_y_grupo):
+    # Exámenes en línea (#7, db/10): la base califica todo o nada por pregunta (0-10) y
+    # su trigger impide un segundo intento.
+    profesor, grupo_id = profesor_y_grupo
+    ahora = datetime.now(UTC)
+    nuevo = ExamenNuevo(titulo="IT-examen", abre_en=ahora - timedelta(hours=1),
+                        cierra_en=ahora + timedelta(hours=1), preguntas=[
+                            {"enunciado": f"P{n}", "opciones": [
+                                {"texto": "si", "es_correcta": True},
+                                {"texto": "tambien", "es_correcta": True},
+                                {"texto": "no"}]}
+                            for n in (1, 2)])
+    with pytest.raises(Revertir):
+        with bd_real.transaccion(profesor) as cur:
+            repo = RepositorioExamenes(cur)
+            examen_id = repo.crear(grupo_id, nuevo)["examen_id"]
+            assert repo.es_del_profesor(examen_id, profesor.profesor_id)
+            cur.execute("SELECT alumno_id FROM inscripcion WHERE grupo_id = %s "
+                        "AND estado = 'activa' LIMIT 1", (grupo_id,))
+            alumno_id = cur.fetchone()["alumno_id"]
+
+            fila = repo.uno(alumno_id, examen_id)
+            assert fila["estado"] == "abierto" and not fila["enviado"]
+            preguntas = repo.preguntas(examen_id)
+            p1, p2 = sorted({f["pregunta_id"] for f in preguntas})
+            bien = {p: [f["opcion_id"] for f in preguntas
+                        if f["pregunta_id"] == p and f["es_correcta"]] for p in (p1, p2)}
+            mal = {f["pregunta_id"]: f["opcion_id"] for f in preguntas if not f["es_correcta"]}
+
+            intento = repo.nuevo_intento(examen_id, fila["inscripcion_id"])
+            assert not repo.guardar_respuesta(intento, examen_id, p1, mal[p2])  # de otra
+            for o in bien[p1]:                                  # p1: exactas -> vale
+                assert repo.guardar_respuesta(intento, examen_id, p1, o)
+            assert repo.guardar_respuesta(intento, examen_id, p2, bien[p2][0])  # p2: incompleta
+            repo.enviar(intento)
+
+            fila = repo.uno(alumno_id, examen_id)
+            assert fila["enviado"] and fila["puntaje"] == 5
+            assert repo.elegidas(intento) == {p1: bien[p1], p2: [bien[p2][0]]}
+            del_grupo = [x for x in repo.de_grupo(grupo_id) if x["examen_id"] == examen_id]
+            assert del_grupo[0]["enviados"] == 1 and del_grupo[0]["preguntas"] == 2
+            suyo = [r for r in repo.resultados(profesor.profesor_id, examen_id)
+                    if r["alumno_id"] == alumno_id]
+            assert suyo[0]["puntaje"] == 5
+
+            with pytest.raises(psycopg.Error, match="máximo"):
+                repo.nuevo_intento(examen_id, fila["inscripcion_id"])
+            raise Revertir
+
+
+def test_examen_de_archivo_entrega_y_calificacion_sin_dejar_rastro(bd_real, profesor_y_grupo):
+    profesor, grupo_id = profesor_y_grupo
+    ahora = datetime.now(UTC)
+    nuevo = ExamenNuevo(tipo="archivo", titulo="IT-archivo", abre_en=ahora - timedelta(hours=1),
+                        cierra_en=ahora + timedelta(hours=1),
+                        archivo={"archivo_ruta": "examenes/it.pdf",
+                                 "archivo_tamano_bytes": 2048,
+                                 "archivo_tipo": "application/pdf"})
+    with pytest.raises(Revertir):
+        with bd_real.transaccion(profesor) as cur:
+            repo = RepositorioExamenes(cur)
+            examen_id = repo.crear(grupo_id, nuevo)["examen_id"]
+            cur.execute("SELECT alumno_id FROM inscripcion WHERE grupo_id = %s "
+                        "AND estado = 'activa' LIMIT 1", (grupo_id,))
+            alumno_id = cur.fetchone()["alumno_id"]
+            fila = repo.uno(alumno_id, examen_id)
+            assert fila["tipo"] == "archivo" and fila["archivo_ruta"] == "examenes/it.pdf"
+
+            entrega = repo.entregar(examen_id, fila["inscripcion_id"], EntregaNueva(
+                archivo_ruta="respuestas/it.pdf", archivo_tamano_bytes=10))
+            assert entrega["calificacion"] is None
+            sin = [x for x in repo.de_grupo(grupo_id) if x["examen_id"] == examen_id][0]
+            assert (sin["enviados"], sin["sin_calificar"]) == (1, 1)
+
+            calificada = repo.calificar_entrega(profesor.profesor_id,
+                                                entrega["entrega_examen_id"], 9, "Bien")
+            assert calificada["calificacion"] == 9
+            assert repo.calificar_entrega(profesor.profesor_id + 10**9,
+                                          entrega["entrega_examen_id"], 9, None) is None
+            fila = repo.uno(alumno_id, examen_id)
+            assert fila["enviado"] and fila["puntaje"] == 9
+            suyo = [r for r in repo.resultados(profesor.profesor_id, examen_id)
+                    if r["alumno_id"] == alumno_id]
+            assert suyo[0]["entrega_examen_id"] == entrega["entrega_examen_id"]
+
+            with pytest.raises(psycopg.Error, match="archivo"):
+                repo.nuevo_intento(examen_id, fila["inscripcion_id"])
+            raise Revertir
+
+
+def test_la_base_rechaza_asistencia_con_fecha_futura(bd_real, profesor_y_grupo):
+    # db/11 (hallazgo de Salvador en el #45): aunque alguien se salte la API.
+    profesor, grupo_id = profesor_y_grupo
+    with pytest.raises(Revertir):
+        with bd_real.transaccion(profesor) as cur:
+            cur.execute("SELECT alumno_id FROM inscripcion WHERE grupo_id = %s "
+                        "AND estado = 'activa' LIMIT 1", (grupo_id,))
+            alumno_id = cur.fetchone()["alumno_id"]
+            asis = RepositorioAsistencias(cur)
+            assert asis.registrar(grupo_id, alumno_id, hoy_escolar(), "presente")
+            with pytest.raises(psycopg.Error, match="fecha futura"):
+                asis.registrar(grupo_id, alumno_id, hoy_escolar() + timedelta(days=1), "falta")
             raise Revertir

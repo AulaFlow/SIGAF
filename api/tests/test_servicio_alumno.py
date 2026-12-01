@@ -98,3 +98,68 @@ def test_entregar_fuera_de_tiempo():
     cur.execute = execute
     with pytest.raises(EntregaFueraDeTiempoError, match="tarea 3"):
         ServicioAlumno(bd).entregar(ALUMNO, 3, EntregaNueva())
+
+
+def test_una_tarea_suya_con_entrega():
+    srv, cur = servicio({"tarea_id": 3, "titulo": "P1", "descripcion": "Leer", "materia": "Datos",
+                         "fecha_limite": AHORA, "margen_tardia_horas": Decimal("48"),
+                         "cierre_entrega": AHORA + timedelta(hours=48), "entrega_id": 9,
+                         "entregada_en": AHORA, "estado": "a_tiempo",
+                         "calificacion": Decimal("9.5"), "retroalimentacion": "Bien"})
+    tarea = srv.tarea(ALUMNO, 3)
+    assert tarea.descripcion == "Leer" and tarea.calificacion == 9.5
+    assert cur.sql_de_negocio()[0][1] == (7, 3)        # alumno del token, tarea de la URL
+
+
+def test_una_tarea_ajena_es_no_encontrada():
+    srv, _ = servicio(None)
+    with pytest.raises(NoEncontradoError, match="no es de tus grupos"):
+        srv.tarea(ALUMNO, 3)
+
+
+def test_mis_entregas_del_alumno_del_token():
+    srv, cur = servicio([{"entrega_id": 9, "tarea_id": 3, "titulo": "P1", "materia": "Datos",
+                          "entregada_en": AHORA, "estado": "tardia", "archivo_ruta": None,
+                          "archivo_tipo": None, "calificacion": None,
+                          "retroalimentacion": None}])
+    assert srv.mis_entregas(ALUMNO)[0].estado == "tardia"
+    assert cur.sql_de_negocio()[0][1] == (7,)
+
+
+def test_mis_asistencias_del_alumno_del_token():
+    srv, cur = servicio([{"materia": "Datos", "fecha": AHORA.date(), "estado": "presente",
+                          "porcentaje_materia": Decimal("100.0")}])
+    assert srv.mis_asistencias(ALUMNO)[0].porcentaje_materia == 100.0
+    assert cur.sql_de_negocio()[0][1] == (7,)
+
+
+def test_mis_materias_con_profe_y_horario():
+    from datetime import time
+    fila = {"inscripcion_id": 1, "grupo_id": 4, "grupo": "7A", "materia_clave": "ISC-701",
+            "materia": "Datos", "periodo": "2026-AGO-DIC", "profesor_id": 3,
+            "profesor_nombre": "Laura", "profesor_apellidos": "Méndez",
+            "profesor_correo": "profe1@sigaf.test"}
+    sin_horario = {**fila, "inscripcion_id": 2, "grupo_id": 5, "materia": "Python"}
+    horarios = [{"grupo_id": 4, "dia_semana": 1, "hora_inicio": time(7), "hora_fin": time(9),
+                 "aula": "B-12"}]
+    srv, cur = servicio([fila, sin_horario], horarios)
+    materias = srv.mis_materias(ALUMNO)
+    assert materias[0].profesor.correo == "profe1@sigaf.test"
+    assert materias[0].horario[0].aula == "B-12" and materias[1].horario == []
+    assert cur.sql_de_negocio()[0][1] == (7,)
+
+
+def test_perfil_de_un_profe_que_le_da_clase():
+    srv, cur = servicio({"profesor_id": 3, "nombre": "Laura", "apellidos": "Méndez",
+                         "correo": "profe1@sigaf.test", "centro": "CCB"},
+                        [{"materia": "Datos", "grupo": "7A"}])
+    perfil = srv.perfil_de_profesor(ALUMNO, 3)
+    assert perfil.materias_en_comun[0].materia == "Datos" and perfil.tiene_foto is False
+    assert cur.sql_de_negocio()[0][1] == (3, 7)
+
+
+def test_perfil_de_un_profe_que_no_le_da_clase():
+    srv, cur = servicio(None)
+    with pytest.raises(NoEncontradoError, match="no te da clases"):
+        srv.perfil_de_profesor(ALUMNO, 3)
+    assert len(cur.sql_de_negocio()) == 1
