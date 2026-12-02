@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -34,6 +36,11 @@ class ListaPaginadaState extends State<ListaPaginada> {
   bool hayMas = false;
   String? error;
 
+  /// Sube en cada [recargar]. Una respuesta que llega con otro número es de
+  /// una carga anterior (por ejemplo, del filtro que ya se cambió) y se ignora:
+  /// si no, sus filas se mezclarían con las del filtro nuevo.
+  int _carga = 0;
+
   @override
   void initState() {
     super.initState();
@@ -41,6 +48,7 @@ class ListaPaginadaState extends State<ListaPaginada> {
   }
 
   Future<void> recargar() async {
+    _carga++;
     setState(() {
       filas.clear();
       hayMas = false;
@@ -49,6 +57,8 @@ class ListaPaginadaState extends State<ListaPaginada> {
   }
 
   Future<void> _siguiente() async {
+    final carga = _carga;
+    bool vigente() => mounted && carga == _carga;
     setState(() {
       cargando = true;
       error = null;
@@ -56,15 +66,15 @@ class ListaPaginadaState extends State<ListaPaginada> {
     try {
       final desde = filas.isEmpty ? 0 : idDe(filas.last[widget.campoId]);
       final nuevas = await widget.cargar(desde);
-      if (!mounted) return;
+      if (!vigente()) return;
       setState(() {
         filas.addAll(nuevas);
         hayMas = nuevas.length >= paginaAdmin;
       });
     } catch (e) {
-      if (mounted) setState(() => error = '$e');
+      if (vigente()) setState(() => error = '$e');
     } finally {
-      if (mounted) setState(() => cargando = false);
+      if (vigente()) setState(() => cargando = false);
     }
   }
 
@@ -144,7 +154,11 @@ String? validarContrasena(String? v, {bool opcional = false}) {
   final t = v ?? '';
   if (opcional && t.isEmpty) return null;
   if (t.length < 8) return 'Mínimo 8 caracteres';
-  if (t.length > 72) return 'Máximo 72 caracteres';
+  // bcrypt solo usa 72 bytes y la API cuenta bytes, no letras: una "ñ" o una
+  // vocal con acento ocupan 2.
+  if (utf8.encode(t).length > 72) {
+    return 'Máximo 72 bytes (los acentos y la ñ cuentan doble)';
+  }
   return null;
 }
 
