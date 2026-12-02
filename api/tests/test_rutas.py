@@ -327,9 +327,12 @@ def test_mis_grupos(e):
 
 def test_alumnos_de_grupo(e):
     e.profesores.alumnos_de_grupo.return_value = [AlumnoDelGrupo(
-        alumno_id=7, nombre="Ana", apellidos="Luna")]
+        alumno_id=7, nombre="Ana", apellidos="Luna", inscripcion_id=70, parcial1=8.5)]
     r = e.como(PROFESOR).get("/profesor/grupos/4/alumnos")
     assert r.status_code == 200
+    assert r.json()[0] == {"alumno_id": 7, "nombre": "Ana", "apellidos": "Luna",
+                                "inscripcion_id": 70, "parcial1": 8.5, "parcial2": None,
+                                "parcial3": None, "final": None}
     e.profesores.alumnos_de_grupo.assert_called_once_with(PROFESOR, 4)
 
 
