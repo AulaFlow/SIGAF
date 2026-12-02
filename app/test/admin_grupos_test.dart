@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import 'package:sigaf/pantallas/admin/grupo_form_pantalla.dart';
 import 'package:sigaf/pantallas/admin/grupos_admin_tab.dart';
 import 'package:sigaf/repositorios/admin_repo_falso.dart';
 import 'package:sigaf/repositorios/admin_repositorio.dart';
@@ -97,4 +98,58 @@ void main() {
       findsOneWidget,
     );
   });
+
+  group('Editar grupo: el profe actual siempre está en el combo', () {
+    Widget formulario(AdminRepositorio repo, Json grupo) =>
+        Provider<AdminRepositorio>.value(
+          value: repo,
+          child: MaterialApp(home: GrupoFormPantalla(grupo: grupo)),
+        );
+
+    testWidgets('aunque esté de baja', (t) async {
+      final repo = AdminRepoFalso();
+      await repo.cambiarProfesor(1, {'activo': false}); // Laura, del grupo 7A
+      await t.pumpWidget(formulario(repo, await repo.grupo(1)));
+      await t.pumpAndSettle();
+
+      expect(t.takeException(), isNull);
+      expect(find.text('Laura Díaz (actual, no está activo)'), findsOneWidget);
+    });
+
+    testWidgets('aunque no salga en la primera página', (t) async {
+      final repo = _MuchosProfes();
+      final grupo = {...await repo.grupo(1), 'profesor_id': 1120};
+      await t.pumpWidget(formulario(repo, grupo));
+      await t.pumpAndSettle();
+
+      expect(t.takeException(), isNull);
+      expect(find.text('Apellido120 Profe120 · CCB'), findsOneWidget);
+      expect(repo.paginas, 3); // 50 + 50 + 20
+    });
+  });
+}
+
+/// 120 profesores activos en el centro 1: hacen falta tres páginas.
+class _MuchosProfes extends AdminRepoFalso {
+  int paginas = 0;
+
+  @override
+  Future<List<Json>> profesores({
+    bool? activo,
+    int? centroId,
+    int desde = 0,
+  }) async {
+    paginas++;
+    return [
+      for (var i = 1; i <= 120; i++)
+        if (1000 + i > desde)
+          {
+            'profesor_id': 1000 + i,
+            'nombre': 'Profe$i',
+            'apellidos': 'Apellido$i',
+            'centro_academico_id': 1,
+            'activo': true,
+          },
+    ].take(paginaAdmin).toList();
+  }
 }

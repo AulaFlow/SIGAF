@@ -38,12 +38,39 @@ class _GrupoFormState extends State<GrupoFormPantalla>
     final r = await Future.wait([
       repo.materias(),
       repo.periodos(),
-      repo.profesores(
-        activo: true,
-        centroId: nuevo ? null : idDe(widget.grupo!['centro_academico_id']),
-      ),
+      _profesoresActivos(repo),
     ]);
     return r;
+  }
+
+  /// Todos los profesores activos (del centro del grupo al editar), página por
+  /// página: con solo la primera (50) el profe actual podía no salir.
+  /// Al editar, el profe actual siempre queda en la lista aunque esté de baja:
+  /// si el combo tiene un valor que no está entre sus opciones, truena.
+  Future<List<Json>> _profesoresActivos(AdminRepositorio repo) async {
+    final centroId = nuevo ? null : idDe(widget.grupo!['centro_academico_id']);
+    final todos = <Json>[];
+    for (var desde = 0; ;) {
+      final pagina = await repo.profesores(
+        activo: true,
+        centroId: centroId,
+        desde: desde,
+      );
+      todos.addAll(pagina);
+      if (pagina.length < paginaAdmin) break;
+      desde = idDe(pagina.last['profesor_id']);
+    }
+    final actual = profesorId;
+    if (actual != null && !todos.any((p) => idDe(p['profesor_id']) == actual)) {
+      todos.insert(0, {
+        'profesor_id': actual,
+        'nombre': '${widget.grupo!['profesor']}',
+        'apellidos': '',
+        'centro_academico_id': widget.grupo!['centro_academico_id'],
+        'activo': false,
+      });
+    }
+    return todos;
   }
 
   @override
@@ -157,8 +184,10 @@ class _GrupoFormState extends State<GrupoFormPantalla>
                     DropdownMenuItem(
                       value: idDe(p['profesor_id']),
                       child: Text(
-                        '${p['apellidos']} ${p['nombre']} · '
-                        '${centro(p['centro_academico_id'])}',
+                        p['activo'] == false
+                            ? '${p['nombre']} (actual, no está activo)'
+                            : '${p['apellidos']} ${p['nombre']} · '
+                                  '${centro(p['centro_academico_id'])}',
                       ),
                     ),
                 ], (v) => setState(() => profesorId = v)),
