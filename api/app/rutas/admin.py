@@ -26,7 +26,7 @@ from ..esquemas.administrador import (
     GrupoAdmin,
     GrupoCambios,
     GrupoNuevo,
-    Horario,
+    HorarioDeGrupo,
     HorarioNuevo,
     Materia,
     Periodo,
@@ -187,9 +187,9 @@ def cambiar_grupo(grupo_id: IdRuta, cambios: GrupoCambios, admin: AdminActual,
     return servicio.cambiar_grupo(admin, grupo_id, cambios)
 
 
-@router.post("/grupos/{grupo_id}/horarios", response_model=Horario,
+@router.post("/grupos/{grupo_id}/horarios", response_model=HorarioDeGrupo,
              status_code=status.HTTP_201_CREATED, summary="Agregar un horario a un grupo",
              responses=errores(NO_ENCONTRADO))
 def agregar_horario(grupo_id: IdRuta, horario: HorarioNuevo, admin: AdminActual,
-                    servicio: Administracion) -> Horario:
+                    servicio: Administracion) -> HorarioDeGrupo:
     return servicio.agregar_horario(admin, grupo_id, horario)
