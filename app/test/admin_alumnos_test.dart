@@ -11,17 +11,8 @@ Widget conRepo(AdminRepositorio repo) => Provider<AdminRepositorio>.value(
   child: const MaterialApp(home: Scaffold(body: AlumnosAdminTab())),
 );
 
-/// Pantalla alta para que los formularios quepan completos (ListView solo
-/// construye lo que se ve).
-void pantallaAlta(WidgetTester t) {
-  t.view.physicalSize = const Size(1000, 2400);
-  t.view.devicePixelRatio = 1;
-  addTearDown(t.view.reset);
-}
-
 void main() {
   testWidgets('Lista de alumnos con filtro de activos', (t) async {
-    pantallaAlta(t);
     await t.pumpWidget(conRepo(AdminRepoFalso()));
     await t.pumpAndSettle();
     expect(find.text('ana.luna@sigaf.test'), findsOneWidget);
@@ -34,12 +25,14 @@ void main() {
   });
 
   testWidgets('Alta de alumno valida y guarda', (t) async {
-    pantallaAlta(t);
     final repo = AdminRepoFalso();
     await t.pumpWidget(conRepo(repo));
     await t.pumpAndSettle();
 
     await t.tap(find.text('Nuevo alumno'));
+    await t.pumpAndSettle();
+    // Con el formulario sin llenar, valida también los campos que no se ven.
+    await t.ensureVisible(find.text('Dar de alta'));
     await t.pumpAndSettle();
     await t.tap(find.text('Dar de alta'));
     await t.pumpAndSettle();
@@ -56,6 +49,8 @@ void main() {
     await t.enterText(find.byKey(const Key('alumno-apellidos')), 'Sánchez');
     await t.enterText(find.byKey(const Key('alumno-semestre')), '3');
     await t.enterText(find.byKey(const Key('alumno-matricula')), 'A-2026-9');
+    await t.ensureVisible(find.byKey(const Key('alumno-carrera')));
+    await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('alumno-carrera')));
     await t.pumpAndSettle();
     await t.tap(find.text('LCD · Lic. en Ciencia de Datos').last);
@@ -71,7 +66,6 @@ void main() {
   });
 
   testWidgets('Dar de baja manda solo activo', (t) async {
-    pantallaAlta(t);
     final repo = AdminRepoFalso();
     await t.pumpWidget(conRepo(repo));
     await t.pumpAndSettle();

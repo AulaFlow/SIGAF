@@ -11,17 +11,8 @@ Widget conRepo(AdminRepositorio repo) => Provider<AdminRepositorio>.value(
   child: const MaterialApp(home: Scaffold(body: GruposAdminTab())),
 );
 
-/// Pantalla alta para que los formularios quepan completos (ListView solo
-/// construye lo que se ve).
-void pantallaAlta(WidgetTester t) {
-  t.view.physicalSize = const Size(1000, 2400);
-  t.view.devicePixelRatio = 1;
-  addTearDown(t.view.reset);
-}
-
 void main() {
   testWidgets('Crear un grupo', (t) async {
-    pantallaAlta(t);
     final repo = AdminRepoFalso();
     await t.pumpWidget(conRepo(repo));
     await t.pumpAndSettle();
@@ -52,7 +43,6 @@ void main() {
   });
 
   testWidgets('Detalle: horario, cupo e inscripción', (t) async {
-    pantallaAlta(t);
     final repo = AdminRepoFalso();
     await t.pumpWidget(conRepo(repo));
     await t.pumpAndSettle();

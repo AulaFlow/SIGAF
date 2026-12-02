@@ -11,17 +11,8 @@ Widget conRepo(AdminRepositorio repo) => Provider<AdminRepositorio>.value(
   child: const MaterialApp(home: Scaffold(body: ProfesoresAdminTab())),
 );
 
-/// Pantalla alta para que los formularios quepan completos (ListView solo
-/// construye lo que se ve).
-void pantallaAlta(WidgetTester t) {
-  t.view.physicalSize = const Size(1000, 2400);
-  t.view.devicePixelRatio = 1;
-  addTearDown(t.view.reset);
-}
-
 void main() {
   testWidgets('Alta de profesor con centro', (t) async {
-    pantallaAlta(t);
     final repo = AdminRepoFalso();
     await t.pumpWidget(conRepo(repo));
     await t.pumpAndSettle();
@@ -56,7 +47,6 @@ void main() {
   });
 
   testWidgets('Correo repetido muestra el 409 de la API', (t) async {
-    pantallaAlta(t);
     await t.pumpWidget(conRepo(AdminRepoFalso()));
     await t.pumpAndSettle();
     await t.tap(find.text('Díaz Laura'));

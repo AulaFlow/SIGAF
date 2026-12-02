@@ -142,91 +142,94 @@ class _AlumnoFormState extends State<AlumnoFormPantalla> {
 
   Widget formulario() => Form(
     key: form,
-    child: ListView(
+    child: SingleChildScrollView(
       padding: const EdgeInsets.all(16),
-      children: [
-        campo(
-          correo,
-          'Correo',
-          validarCorreo,
-          clave: 'alumno-correo',
-          teclado: TextInputType.emailAddress,
-        ),
-        campo(
-          contrasena,
-          nuevo ? 'Contraseña' : 'Nueva contraseña (vacío = no cambia)',
-          (v) => validarContrasena(v, opcional: !nuevo),
-          clave: 'alumno-contrasena',
-          oculto: true,
-        ),
-        campo(nombre, 'Nombre', obligatorio(80), clave: 'alumno-nombre'),
-        campo(
-          apellidos,
-          'Apellidos',
-          obligatorio(120),
-          clave: 'alumno-apellidos',
-        ),
-        campo(
-          semestre,
-          'Semestre',
-          entero(1, 12),
-          clave: 'alumno-semestre',
-          teclado: TextInputType.number,
-        ),
-        if (nuevo) ...[
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
           campo(
-            matricula,
-            'Matrícula',
-            obligatorio(20, patron: r'^[A-Za-z0-9-]{3,}$'),
-            clave: 'alumno-matricula',
+            correo,
+            'Correo',
+            validarCorreo,
+            clave: 'alumno-correo',
+            teclado: TextInputType.emailAddress,
           ),
-          FutureBuilder<List<Json>>(
-            future: carreras,
-            builder: (context, snap) => DropdownButtonFormField<int>(
-              key: const Key('alumno-carrera'),
-              initialValue: carreraId,
-              decoration: const InputDecoration(labelText: 'Carrera'),
-              items: [
-                for (final c in snap.data ?? <Json>[])
-                  DropdownMenuItem(
-                    value: idDe(c['carrera_id']),
-                    child: Text('${c['clave']} · ${c['nombre']}'),
-                  ),
-              ],
-              validator: (v) => v == null ? 'Elige la carrera' : null,
-              onChanged: guardando
-                  ? null
-                  : (v) => setState(() => carreraId = v),
+          campo(
+            contrasena,
+            nuevo ? 'Contraseña' : 'Nueva contraseña (vacío = no cambia)',
+            (v) => validarContrasena(v, opcional: !nuevo),
+            clave: 'alumno-contrasena',
+            oculto: true,
+          ),
+          campo(nombre, 'Nombre', obligatorio(80), clave: 'alumno-nombre'),
+          campo(
+            apellidos,
+            'Apellidos',
+            obligatorio(120),
+            clave: 'alumno-apellidos',
+          ),
+          campo(
+            semestre,
+            'Semestre',
+            entero(1, 12),
+            clave: 'alumno-semestre',
+            teclado: TextInputType.number,
+          ),
+          if (nuevo) ...[
+            campo(
+              matricula,
+              'Matrícula',
+              obligatorio(20, patron: r'^[A-Za-z0-9-]{3,}$'),
+              clave: 'alumno-matricula',
             ),
-          ),
-          const SizedBox(height: 8),
-          const Text(
-            'La carrera decide en qué centro (fragmento) se guarda. La '
-            'matrícula se guarda como seudónimo: no se puede consultar después.',
-            style: TextStyle(color: gris, fontSize: 12),
-          ),
-        ] else ...[
-          Text(
-            '${widget.alumno!['carrera']} · centro '
-            '${widget.alumno!['centro_academico_id']}',
-            style: const TextStyle(color: gris),
-          ),
-          SwitchListTile(
-            key: const Key('alumno-activo'),
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Activo'),
-            subtitle: const Text('Apagado = dado de baja (no se borra nada)'),
-            value: activo,
-            onChanged: guardando ? null : (v) => setState(() => activo = v),
+            FutureBuilder<List<Json>>(
+              future: carreras,
+              builder: (context, snap) => DropdownButtonFormField<int>(
+                key: const Key('alumno-carrera'),
+                initialValue: carreraId,
+                decoration: const InputDecoration(labelText: 'Carrera'),
+                items: [
+                  for (final c in snap.data ?? <Json>[])
+                    DropdownMenuItem(
+                      value: idDe(c['carrera_id']),
+                      child: Text('${c['clave']} · ${c['nombre']}'),
+                    ),
+                ],
+                validator: (v) => v == null ? 'Elige la carrera' : null,
+                onChanged: guardando
+                    ? null
+                    : (v) => setState(() => carreraId = v),
+              ),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'La carrera decide en qué centro (fragmento) se guarda. La '
+              'matrícula se guarda como seudónimo: no se puede consultar después.',
+              style: TextStyle(color: gris, fontSize: 12),
+            ),
+          ] else ...[
+            Text(
+              '${widget.alumno!['carrera']} · centro '
+              '${widget.alumno!['centro_academico_id']}',
+              style: const TextStyle(color: gris),
+            ),
+            SwitchListTile(
+              key: const Key('alumno-activo'),
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Activo'),
+              subtitle: const Text('Apagado = dado de baja (no se borra nada)'),
+              value: activo,
+              onChanged: guardando ? null : (v) => setState(() => activo = v),
+            ),
+          ],
+          const SizedBox(height: 20),
+          FilledButton.icon(
+            onPressed: guardando ? null : guardar,
+            icon: const Icon(Icons.save_rounded),
+            label: Text(nuevo ? 'Dar de alta' : 'Guardar cambios'),
           ),
         ],
-        const SizedBox(height: 20),
-        FilledButton.icon(
-          onPressed: guardando ? null : guardar,
-          icon: const Icon(Icons.save_rounded),
-          label: Text(nuevo ? 'Dar de alta' : 'Guardar cambios'),
-        ),
-      ],
+      ),
     ),
   );
 
