@@ -14,9 +14,12 @@ import 'repositorios/examenes_repo_falso.dart';
 import 'repositorios/mensajes_repositorio.dart';
 import 'repositorios/mensajes_repo_api.dart';
 import 'repositorios/mensajes_repo_falso.dart';
+import 'repositorios/profesor_repositorio.dart';
+import 'repositorios/profesor_repo_api.dart';
+import 'repositorios/profesor_repo_falso.dart';
 import 'pantallas/login_pantalla.dart';
 import 'pantallas/inicio_pantalla.dart';
-import 'pantallas/examenes/examenes_profe_pantalla.dart';
+import 'pantallas/profesor/inicio_profe_pantalla.dart';
 import 'pantallas/admin_pendiente_pantalla.dart';
 
 void main() {
@@ -32,6 +35,9 @@ void main() {
         ),
         Provider<ExamenesRepositorio>(
           create: (_) => demo ? ExamenesRepoFalso() : ExamenesRepoApi(api),
+        ),
+        Provider<ProfesorRepositorio>(
+          create: (_) => demo ? ProfesorRepoFalso() : ProfesorRepoApi(api),
         ),
         Provider<MensajesRepositorio>(
           create: (c) => demo
@@ -64,7 +70,7 @@ class SigafApp extends StatelessWidget {
           : !s.activa
           ? const LoginPantalla()
           : s.rol == 'profesor'
-          ? const ExamenesProfePantalla()
+          ? const InicioProfePantalla()
           : s.rol == 'administrador'
           ? const AdminPendientePantalla()
           : const InicioPantalla(),
