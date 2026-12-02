@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import 'package:sigaf/pantallas/admin/grupo_form_pantalla.dart';
 import 'package:sigaf/pantallas/admin/grupos_admin_tab.dart';
 import 'package:sigaf/repositorios/admin_repo_falso.dart';
 import 'package:sigaf/repositorios/admin_repositorio.dart';
@@ -97,4 +98,66 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets('Editar grupo con su profesor de baja: el combo no truena', (
+    t,
+  ) async {
+    final repo = AdminRepoFalso();
+    await repo.cambiarProfesor(1, {'activo': false});
+    final g = await repo.grupo(1);
+    await t.pumpWidget(
+      Provider<AdminRepositorio>.value(
+        value: repo,
+        child: MaterialApp(home: GrupoFormPantalla(grupo: g)),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(t.takeException(), isNull);
+    expect(find.text('Laura Díaz (actual)'), findsOneWidget);
+  });
+
+  testWidgets('El combo de profesores trae más de una página', (t) async {
+    final repo = _MuchosProfes();
+    await t.pumpWidget(
+      Provider<AdminRepositorio>.value(
+        value: repo,
+        child: MaterialApp(home: GrupoFormPantalla(grupo: await repo.grupo(1))),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(t.takeException(), isNull);
+    expect(repo.paginas, 2);
+    // El profe del grupo (id 60) viene en la segunda página: no se agrega como "actual".
+    expect(find.textContaining('(actual)'), findsNothing);
+  });
+}
+
+/// 60 profesores activos del centro 1, en páginas de 50.
+class _MuchosProfes extends AdminRepoFalso {
+  int paginas = 0;
+
+  @override
+  Future<List<Json>> profesores({
+    bool? activo,
+    int? centroId,
+    int desde = 0,
+  }) async {
+    paginas++;
+    return [
+      for (var i = desde + 1; i <= 60 && i <= desde + paginaAdmin; i++)
+        {
+          'profesor_id': i,
+          'nombre': 'P$i',
+          'apellidos': 'Prueba',
+          'centro_academico_id': 1,
+        },
+    ];
+  }
+
+  @override
+  Future<Json> grupo(int grupoId) async => {
+    ...await super.grupo(grupoId),
+    'profesor_id': 60,
+    'profesor': 'P60 Prueba',
+  };
 }

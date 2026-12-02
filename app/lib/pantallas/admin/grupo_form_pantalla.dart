@@ -8,6 +8,9 @@ import 'comun_admin.dart';
 /// Alta (grupo == null) o edición de un grupo. Al crear se elige materia,
 /// periodo y profesor (el grupo queda en el centro del profesor). Al editar se
 /// puede cambiar profesor (del mismo centro), clave y cupo.
+/// Tope de páginas al llenar el combo de profesores (50 por página).
+const maxPaginasCombo = 20;
+
 class GrupoFormPantalla extends StatefulWidget {
   final Json? grupo;
   const GrupoFormPantalla({super.key, this.grupo});
@@ -38,12 +41,37 @@ class _GrupoFormState extends State<GrupoFormPantalla>
     final r = await Future.wait([
       repo.materias(),
       repo.periodos(),
-      repo.profesores(
-        activo: true,
-        centroId: nuevo ? null : idDe(widget.grupo!['centro_academico_id']),
-      ),
+      _profesoresActivos(repo),
     ]);
     return r;
+  }
+
+  /// Todos los profesores activos (de su centro al editar), página por página.
+  /// Al editar, el profesor actual del grupo siempre queda en la lista aunque
+  /// esté de baja: el combo no puede tener un valor que no esté entre sus
+  /// opciones.
+  Future<List<Json>> _profesoresActivos(AdminRepositorio repo) async {
+    final centroId = nuevo ? null : idDe(widget.grupo!['centro_academico_id']);
+    final todos = <Json>[];
+    var desde = 0;
+    for (var i = 0; i < maxPaginasCombo; i++) {
+      final pagina = await repo.profesores(
+        activo: true,
+        centroId: centroId,
+        desde: desde,
+      );
+      todos.addAll(pagina);
+      if (pagina.length < paginaAdmin) break;
+      desde = idDe(pagina.last['profesor_id']);
+    }
+    final actual = profesorId;
+    if (actual != null && !todos.any((p) => idDe(p['profesor_id']) == actual)) {
+      todos.insert(0, {
+        'profesor_id': actual,
+        'etiqueta': '${widget.grupo!['profesor']} (actual)',
+      });
+    }
+    return todos;
   }
 
   @override
@@ -157,8 +185,9 @@ class _GrupoFormState extends State<GrupoFormPantalla>
                     DropdownMenuItem(
                       value: idDe(p['profesor_id']),
                       child: Text(
-                        '${p['apellidos']} ${p['nombre']} · '
-                        '${centro(p['centro_academico_id'])}',
+                        p['etiqueta'] as String? ??
+                            '${p['apellidos']} ${p['nombre']} · '
+                                '${centro(p['centro_academico_id'])}',
                       ),
                     ),
                 ], (v) => setState(() => profesorId = v)),
