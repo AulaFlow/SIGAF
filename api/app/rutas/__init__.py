@@ -7,8 +7,10 @@ SQL ni consultas a MongoDB.
 
 from .alumno import router as router_alumno
 from .auth import router as router_auth
+from .avisos import router as router_avisos
 from .estadisticas import router as router_estadisticas
 from .mensajes import router as router_mensajes
 from .profesor import router as router_profesor
 
-ROUTERS = (router_auth, router_alumno, router_profesor, router_estadisticas, router_mensajes)
+ROUTERS = (router_auth, router_alumno, router_profesor, router_estadisticas, router_mensajes,
+           router_avisos)
