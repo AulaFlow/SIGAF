@@ -168,10 +168,16 @@ services:
       INTERVALO: ${SIGAF_RESPALDO_INTERVALO:-86400}
       GUARDAR: ${SIGAF_RESPALDO_GUARDAR:-7}
       TZ: America/Mexico_City
+      # Llave pública con la que se verifica (verificar_respaldo.sh, y por eso
+      # también probar_firma.sh y probar_restauracion.sh, que corren aquí dentro).
+      PUBLICA_FIRMA: /firma/firma_respaldos.pub
     volumes:
       - ./respaldos:/scripts:ro
       - certs:/certs:ro
       - respaldos:/respaldos
+      # Cada PC con su llave (D16): la .pub de esta PC, fuera del repo. Sin la
+      # variable se usa la del repo (la de Ricardo).
+      - ${SIGAF_PUB_FIRMA_RESPALDOS:-./respaldos/firma_respaldos.pub}:/firma/firma_respaldos.pub:ro
     # Llave privada que firma cada respaldo (requisito 5). Queda en
     # /run/secrets/firma_respaldos; no va en variables ni en el repo.
     secrets: [firma_respaldos]

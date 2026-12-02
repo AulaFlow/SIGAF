@@ -35,6 +35,7 @@ CONTEOS="SELECT table_name || '|' || (xpath('/row/c/text()',
 ARCHIVO="$(docker compose exec -T respaldos sh -c "ls -1t /respaldos/sigaf_${F}_*.dump 2>/dev/null | head -1" </dev/null)"
 [ -n "$ARCHIVO" ] || { echo "No hay respaldos del fragmento $FM. Corre: docker compose exec respaldos respaldar.sh una"; exit 1; }
 echo "1. Respaldo: $ARCHIVO"
+# verificar_respaldo.sh toma PUBLICA_FIRMA del contenedor (la .pub de esta PC, D16)
 docker compose exec -T respaldos bash -c "sed 's/\r\$//' /scripts/verificar_respaldo.sh | bash -s -- $ARCHIVO" </dev/null
 
 # 2. Base limpia y desechable

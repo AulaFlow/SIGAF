@@ -16,7 +16,8 @@
 #   de pg_dump: comprimido y se puede restaurar por partes con pg_restore).
 # - Junto a cada .dump deja su .sha256 y la FIRMA Ed25519 de ese .sha256
 #   (.sha256.sig) con la llave privada del secreto firma_respaldos. Se verifica
-#   con respaldos/verificar_respaldo.sh y la llave pública firma_respaldos.pub.
+#   con respaldos/verificar_respaldo.sh y la llave pública de PUBLICA_FIRMA.
+#   Al arrancar revisa que la privada y esa pública sean pareja (D16).
 # - Guarda los últimos GUARDAR respaldos de cada fragmento y borra los viejos.
 # =====================================================================
 set -uo pipefail
@@ -26,6 +27,7 @@ INTERVALO="${INTERVALO:-86400}"   # 24 h
 GUARDAR="${GUARDAR:-7}"
 REINTENTO="${REINTENTO:-300}"  # si falla, reintenta en 5 min (no espera 24 h)
 LLAVE_FIRMA="${LLAVE_FIRMA:-/run/secrets/firma_respaldos}"
+PUBLICA_FIRMA="${PUBLICA_FIRMA:-/scripts/firma_respaldos.pub}"
 umask 077                         # los respaldos solo los lee el dueño: traen datos de alumnos
 export PGUSER=sigaf_respaldo PGDATABASE=postgres PGPASSWORD="${SIGAF_PASS_RESPALDO:?falta}"
 export PGSSLMODE=verify-full PGSSLROOTCERT=/certs/ca.crt PGCONNECT_TIMEOUT=5
@@ -33,13 +35,22 @@ export PGSSLMODE=verify-full PGSSLROOTCERT=/certs/ca.crt PGCONNECT_TIMEOUT=5
 log() { echo "$(date '+%Y-%m-%d %H:%M:%S') $*" | tee -a "$DESTINO/respaldos.log"; }
 
 # Elige el nodo: la réplica (pg_is_in_recovery = t); si no hay, el primario.
+# Si un nodo no contesta, deja en el log el motivo que da psql (contraseña,
+# TLS, tiempo agotado...) en vez de esconderlo: así un sigaf_respaldo con otra
+# contraseña que la de .env no queda como "ningún nodo responde" sin más.
+# El aviso va a stderr porque la salida de esta función es el nombre del nodo.
 elegir_nodo() {
-    local f="$1" n en_recuperacion primario=""
+    local f="$1" n en_recuperacion primario="" err
+    err="$(mktemp)"
     for n in "pg-${f}1" "pg-${f}2"; do
-        en_recuperacion="$(psql -h "$n" -AtqX -c "SELECT pg_is_in_recovery()" 2>/dev/null)" || continue
-        [ "$en_recuperacion" = "t" ] && { echo "$n"; return 0; }
+        if ! en_recuperacion="$(psql -h "$n" -AtqX -c "SELECT pg_is_in_recovery()" 2>"$err")"; then
+            log "AVISO fragmento ${f^^}: $n no contesta: $(tr -s '\n\t ' ' ' <"$err" | sed 's/ $//')" >&2
+            continue
+        fi
+        [ "$en_recuperacion" = "t" ] && { rm -f "$err"; echo "$n"; return 0; }
         primario="$n"
     done
+    rm -f "$err"
     [ -n "$primario" ] && { echo "$primario"; return 0; }
     return 1
 }
@@ -47,7 +58,7 @@ elegir_nodo() {
 respaldar_fragmento() {
     local f="$1" nodo archivo tmp
     if ! nodo="$(elegir_nodo "$f")"; then
-        log "ERROR fragmento ${f^^}: ningún nodo responde"
+        log "ERROR fragmento ${f^^}: ningún nodo responde (motivo de cada uno arriba)"
         return 1
     fi
     archivo="$DESTINO/sigaf_${f}_$(date '+%Y%m%d_%H%M%S').dump"
@@ -81,7 +92,18 @@ una_vez() {
     return "$errores"
 }
 
+# Si la privada no es pareja de la pública, los respaldos se firman igual
+# (un respaldo sin verificar es mejor que ninguno), pero se avisa desde el
+# arranque en vez de descubrirlo al querer restaurar.
+revisar_llaves() {
+    if ! openssl pkey -in "$LLAVE_FIRMA" -pubout 2>/dev/null | cmp -s - "$PUBLICA_FIRMA"; then
+        log "ERROR llaves: la privada ($LLAVE_FIRMA) no es pareja de $PUBLICA_FIRMA; los respaldos NO van a pasar verificar_respaldo.sh. Revisa SIGAF_PUB_FIRMA_RESPALDOS en db/.env"
+        return 1
+    fi
+}
+
 mkdir -p "$DESTINO"
+revisar_llaves || true
 if [ "${1:-}" = "una" ]; then
     una_vez
     exit $?
