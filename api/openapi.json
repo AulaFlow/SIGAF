@@ -999,7 +999,7 @@
           "profesor"
         ],
         "summary": "Alumnos de mi grupo",
-        "description": "Lista del grupo con nombre (descifrado solo para sus grupos), promedio y asistencia.",
+        "description": "Lista del grupo con nombre (descifrado solo para sus grupos), inscripcion_id (para\ncalificar) y los parciales y la final que ya tiene capturados.",
         "operationId": "alumnos_de_grupo_profesor_grupos__grupo_id__alumnos_get",
         "security": [
           {
@@ -3962,13 +3962,62 @@
           "apellidos": {
             "type": "string",
             "title": "Apellidos"
+          },
+          "inscripcion_id": {
+            "type": "integer",
+            "title": "Inscripcion Id"
+          },
+          "parcial1": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parcial1"
+          },
+          "parcial2": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parcial2"
+          },
+          "parcial3": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parcial3"
+          },
+          "final": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Final"
           }
         },
         "type": "object",
         "required": [
           "alumno_id",
           "nombre",
-          "apellidos"
+          "apellidos",
+          "inscripcion_id"
         ],
         "title": "AlumnoDelGrupo",
         "description": "Sin matrícula: en la base solo está su seudónimo, que no le sirve al profesor."
