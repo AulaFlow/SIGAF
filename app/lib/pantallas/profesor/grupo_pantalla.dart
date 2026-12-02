@@ -118,7 +118,10 @@ class _ResumenTabState extends State<ResumenTab> {
     }
   }
 
-  void recargar() => setState(() => futuro = cargar());
+  // Con llaves: setState no acepta una función que regrese un Future.
+  void recargar() => setState(() {
+    futuro = cargar();
+  });
 
   Widget dato(String titulo, String valor, Color color, IconData icono) =>
       Expanded(

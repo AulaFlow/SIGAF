@@ -83,57 +83,62 @@ class _NuevaTareaState extends State<NuevaTareaPantalla> {
     ),
     body: Form(
       key: form,
-      child: ListView(
+      // Columna y no ListView: un ListView quita los campos que salen de la
+      // pantalla y entonces el Form no los valida.
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
-        children: [
-          TextFormField(
-            key: const Key('tarea-titulo'),
-            controller: titulo,
-            maxLength: 150,
-            decoration: const InputDecoration(labelText: 'Título'),
-            validator: (v) =>
-                (v ?? '').trim().isEmpty ? 'Escribe un título' : null,
-          ),
-          const SizedBox(height: 8),
-          TextFormField(
-            controller: descripcion,
-            maxLength: 5000,
-            minLines: 3,
-            maxLines: 6,
-            decoration: const InputDecoration(
-              labelText: 'Descripción (opcional)',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextFormField(
+              key: const Key('tarea-titulo'),
+              controller: titulo,
+              maxLength: 150,
+              decoration: const InputDecoration(labelText: 'Título'),
+              validator: (v) =>
+                  (v ?? '').trim().isEmpty ? 'Escribe un título' : null,
             ),
-          ),
-          const SizedBox(height: 8),
-          OutlinedButton.icon(
-            onPressed: guardando ? null : elegirLimite,
-            icon: const Icon(Icons.event_rounded),
-            label: Text('Fecha límite: ${formatoFecha(limite)}'),
-          ),
-          const SizedBox(height: 16),
-          TextFormField(
-            key: const Key('tarea-margen'),
-            controller: margen,
-            keyboardType: TextInputType.number,
-            decoration: const InputDecoration(
-              labelText: 'Horas para entrega tardía (vacío = 48)',
+            const SizedBox(height: 8),
+            TextFormField(
+              controller: descripcion,
+              maxLength: 5000,
+              minLines: 3,
+              maxLines: 6,
+              decoration: const InputDecoration(
+                labelText: 'Descripción (opcional)',
+              ),
             ),
-            validator: (v) {
-              final t = (v ?? '').trim();
-              if (t.isEmpty) return null;
-              final n = int.tryParse(t);
-              return n == null || n < 0 || n > 8760
-                  ? 'Un número de horas de 0 a 8760'
-                  : null;
-            },
-          ),
-          const SizedBox(height: 24),
-          FilledButton.icon(
-            onPressed: guardando ? null : guardar,
-            icon: const Icon(Icons.save_rounded),
-            label: const Text('Crear tarea'),
-          ),
-        ],
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: guardando ? null : elegirLimite,
+              icon: const Icon(Icons.event_rounded),
+              label: Text('Fecha límite: ${formatoFecha(limite)}'),
+            ),
+            const SizedBox(height: 16),
+            TextFormField(
+              key: const Key('tarea-margen'),
+              controller: margen,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'Horas para entrega tardía (vacío = 48)',
+              ),
+              validator: (v) {
+                final t = (v ?? '').trim();
+                if (t.isEmpty) return null;
+                final n = int.tryParse(t);
+                return n == null || n < 0 || n > 8760
+                    ? 'Un número de horas de 0 a 8760'
+                    : null;
+              },
+            ),
+            const SizedBox(height: 24),
+            FilledButton.icon(
+              onPressed: guardando ? null : guardar,
+              icon: const Icon(Icons.save_rounded),
+              label: const Text('Crear tarea'),
+            ),
+          ],
+        ),
       ),
     ),
   );

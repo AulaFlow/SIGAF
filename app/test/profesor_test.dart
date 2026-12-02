@@ -29,9 +29,9 @@ Future<void> abrirAsistencia(WidgetTester t, ProfesorRepositorio repo) async {
       repo,
       Builder(
         builder: (c) => TextButton(
-          onPressed: () => Navigator.of(
-            c,
-          ).push(MaterialPageRoute(builder: (_) => GrupoPantalla(grupo: grupo))),
+          onPressed: () => Navigator.of(c).push(
+            MaterialPageRoute(builder: (_) => GrupoPantalla(grupo: grupo)),
+          ),
           child: const Text('abrir'),
         ),
       ),
@@ -263,4 +263,26 @@ void main() {
     expect(find.text('Exámenes del grupo'), findsOneWidget);
     expect(find.text('Mensajes'), findsOneWidget);
   });
+
+  testWidgets('Si el resumen falla, "Reintentar" lo vuelve a pedir', (t) async {
+    final repo = _ResumenQueFalla();
+    await t.pumpWidget(conRepo(repo, GrupoPantalla(grupo: await grupo1(repo))));
+    await t.pumpAndSettle();
+    expect(find.text('Sin conexión'), findsOneWidget);
+
+    repo.fallar = false;
+    await t.tap(find.text('Reintentar'));
+    await t.pumpAndSettle();
+    expect(t.takeException(), isNull);
+    expect(find.text('8.25'), findsOneWidget);
+  });
+}
+
+class _ResumenQueFalla extends ProfesorRepoFalso {
+  bool fallar = true;
+
+  @override
+  Future<List<Json>> resumen(int grupoId) => fallar
+      ? Future.error(ApiError(0, 'Sin conexión'))
+      : super.resumen(grupoId);
 }
