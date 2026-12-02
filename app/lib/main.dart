@@ -14,13 +14,16 @@ import 'repositorios/examenes_repo_falso.dart';
 import 'repositorios/mensajes_repositorio.dart';
 import 'repositorios/mensajes_repo_api.dart';
 import 'repositorios/mensajes_repo_falso.dart';
+import 'repositorios/admin_repositorio.dart';
+import 'repositorios/admin_repo_api.dart';
+import 'repositorios/admin_repo_falso.dart';
 import 'repositorios/profesor_repositorio.dart';
 import 'repositorios/profesor_repo_api.dart';
 import 'repositorios/profesor_repo_falso.dart';
 import 'pantallas/login_pantalla.dart';
 import 'pantallas/inicio_pantalla.dart';
 import 'pantallas/profesor/inicio_profe_pantalla.dart';
-import 'pantallas/admin_pendiente_pantalla.dart';
+import 'pantallas/admin/inicio_admin_pantalla.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -35,6 +38,9 @@ void main() {
         ),
         Provider<ExamenesRepositorio>(
           create: (_) => demo ? ExamenesRepoFalso() : ExamenesRepoApi(api),
+        ),
+        Provider<AdminRepositorio>(
+          create: (_) => demo ? AdminRepoFalso() : AdminRepoApi(api),
         ),
         Provider<ProfesorRepositorio>(
           create: (_) => demo ? ProfesorRepoFalso() : ProfesorRepoApi(api),
@@ -72,7 +78,7 @@ class SigafApp extends StatelessWidget {
           : s.rol == 'profesor'
           ? const InicioProfePantalla()
           : s.rol == 'administrador'
-          ? const AdminPendientePantalla()
+          ? const InicioAdminPantalla()
           : const InicioPantalla(),
     ),
   );
