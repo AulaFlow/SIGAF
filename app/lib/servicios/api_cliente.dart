@@ -10,7 +10,11 @@ import 'cliente_http.dart';
 // Errores de la API cuando un fragmento no responde (D20): su "mensaje" ya
 // dice qué pasó. Las pantallas que quieran mostrarlo usan textoDeError()
 // (widgets/aviso_copia.dart); "mensaje" de ApiError no cambia para las demás.
-const codigosDeFragmento = {'fragmento_no_disponible', 'dato_no_en_copia'};
+const codigosDeFragmento = {
+  'fragmento_no_disponible',
+  'dato_no_en_copia',
+  'confirmacion_pendiente',
+};
 
 class ApiError implements Exception {
   final int status;
