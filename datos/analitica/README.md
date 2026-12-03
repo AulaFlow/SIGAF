@@ -16,6 +16,7 @@ PostgreSQL fragmento B ─┘     solo lectura       └─ 3_entregas_a_tiempo_
 | `resumen_grupo` | `periodo:grupo_id` | alumnos, promedio, % aprobados y % asistencia por grupo |
 | `actividad_alumno` | `periodo:alumno_id` | entregas a tiempo, tardías, no entregadas y faltas (sin datos personales) |
 | `historico_calificaciones` | `calificacion_id` | cada calificación con materia, periodo, tipo y centro |
+| `riesgo_alumno` | `periodo:alumno_id` | semáforo de riesgo (rojo, amarillo, verde) con promedio, % de entregas incumplidas, faltas y motivos; lo escribe `python -m analitica riesgo`, no el ETL |
 
 El `_id` es estable: volver a correr el ETL **reemplaza** los documentos, no los duplica.
 El ETL usa la cuenta `sigaf_etl_svc`, que no puede leer nombres, usuarios ni mensajes.
@@ -27,6 +28,7 @@ El ETL usa la cuenta `sigaf_etl_svc`, que no puede leer nombres, usuarios ni men
 - `repositorio.py`: `RepositorioAnalitico` (interfaz) y `RepositorioMongo` (pymongo). El ETL y las gráficas dependen de la interfaz, no de pymongo.
 - `etl.py`: `ProcesoETL` recorre los fragmentos y escribe en lotes; si un fragmento falla, lanza `ETLError` indicando cuál.
 - `graficas.py`: `Grafica` (plantilla) y una subclase por gráfica (polimorfismo). Cada una define su consulta de agregación en MongoDB y cómo dibujarla.
+- `riesgo.py`: alerta temprana. `AnalisisRiesgo` lee `actividad_alumno` e `historico_calificaciones`, calcula con pandas y asigna el semáforo con `clasificar()` (función pura); los umbrales son constantes al inicio del archivo. Solo usa `alumno_id`.
 
 ## Uso
 
@@ -40,6 +42,7 @@ export SIGAF_DSN="postgresql://sigaf_etl_svc@localhost:5432/postgres"
 export PGPASSWORD=<contraseña de sigaf_etl_svc>
 python -m analitica etl
 python -m analitica graficas --periodo 2026-AGO-DIC          # PNG en graficas/
+python -m analitica riesgo --periodo 2026-AGO-DIC            # riesgo_alumno + reportes/riesgo_2026-AGO-DIC.csv
 ```
 
 Con los dos fragmentos:
