@@ -3714,7 +3714,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/app__esquemas__administrador__Horario"
+                  "$ref": "#/components/schemas/HorarioDeGrupo"
                 }
               }
             }
@@ -5437,7 +5437,7 @@
           },
           "horarios": {
             "items": {
-              "$ref": "#/components/schemas/app__esquemas__administrador__Horario"
+              "$ref": "#/components/schemas/HorarioDeGrupo"
             },
             "type": "array",
             "title": "Horarios",
@@ -5601,6 +5601,85 @@
           "cupo"
         ],
         "title": "GrupoNuevo"
+      },
+      "Horario": {
+        "properties": {
+          "dia_semana": {
+            "type": "integer",
+            "title": "Dia Semana"
+          },
+          "hora_inicio": {
+            "type": "string",
+            "format": "time",
+            "title": "Hora Inicio"
+          },
+          "hora_fin": {
+            "type": "string",
+            "format": "time",
+            "title": "Hora Fin"
+          },
+          "aula": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aula"
+          }
+        },
+        "type": "object",
+        "required": [
+          "dia_semana",
+          "hora_inicio",
+          "hora_fin",
+          "aula"
+        ],
+        "title": "Horario"
+      },
+      "HorarioDeGrupo": {
+        "properties": {
+          "horario_id": {
+            "type": "integer",
+            "title": "Horario Id"
+          },
+          "dia_semana": {
+            "type": "integer",
+            "title": "Dia Semana"
+          },
+          "hora_inicio": {
+            "type": "string",
+            "format": "time",
+            "title": "Hora Inicio"
+          },
+          "hora_fin": {
+            "type": "string",
+            "format": "time",
+            "title": "Hora Fin"
+          },
+          "aula": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aula"
+          }
+        },
+        "type": "object",
+        "required": [
+          "horario_id",
+          "dia_semana",
+          "hora_inicio",
+          "hora_fin",
+          "aula"
+        ],
+        "title": "HorarioDeGrupo"
       },
       "HorarioNuevo": {
         "properties": {
@@ -5977,7 +6056,7 @@
           },
           "horario": {
             "items": {
-              "$ref": "#/components/schemas/app__esquemas__alumno__Horario"
+              "$ref": "#/components/schemas/Horario"
             },
             "type": "array",
             "title": "Horario"
@@ -7201,85 +7280,6 @@
           "rol"
         ],
         "title": "Token"
-      },
-      "app__esquemas__administrador__Horario": {
-        "properties": {
-          "horario_id": {
-            "type": "integer",
-            "title": "Horario Id"
-          },
-          "dia_semana": {
-            "type": "integer",
-            "title": "Dia Semana"
-          },
-          "hora_inicio": {
-            "type": "string",
-            "format": "time",
-            "title": "Hora Inicio"
-          },
-          "hora_fin": {
-            "type": "string",
-            "format": "time",
-            "title": "Hora Fin"
-          },
-          "aula": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Aula"
-          }
-        },
-        "type": "object",
-        "required": [
-          "horario_id",
-          "dia_semana",
-          "hora_inicio",
-          "hora_fin",
-          "aula"
-        ],
-        "title": "Horario"
-      },
-      "app__esquemas__alumno__Horario": {
-        "properties": {
-          "dia_semana": {
-            "type": "integer",
-            "title": "Dia Semana"
-          },
-          "hora_inicio": {
-            "type": "string",
-            "format": "time",
-            "title": "Hora Inicio"
-          },
-          "hora_fin": {
-            "type": "string",
-            "format": "time",
-            "title": "Hora Fin"
-          },
-          "aula": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Aula"
-          }
-        },
-        "type": "object",
-        "required": [
-          "dia_semana",
-          "hora_inicio",
-          "hora_fin",
-          "aula"
-        ],
-        "title": "Horario"
       }
     },
     "securitySchemes": {

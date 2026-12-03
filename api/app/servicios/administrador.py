@@ -20,7 +20,7 @@ from ..esquemas.administrador import (
     GrupoAdmin,
     GrupoCambios,
     GrupoNuevo,
-    Horario,
+    HorarioDeGrupo,
     HorarioNuevo,
     Materia,
     Periodo,
@@ -211,7 +211,7 @@ class ServicioAdministrador:
         with self._bd.transaccion(admin, centro_academico_id=centro) as cur:
             repo = RepositorioAdministracion(cur)
             fila = self._existe(repo.grupo(grupo_id), "El grupo no existe")
-            horarios = [Horario(**h) for h in repo.horarios(grupo_id)]
+            horarios = [HorarioDeGrupo(**h) for h in repo.horarios(grupo_id)]
         return GrupoAdmin(**fila, horarios=horarios)
 
     def cambiar_grupo(self, admin: Administrador, grupo_id: int,
@@ -227,13 +227,13 @@ class ServicioAdministrador:
         return self.grupo(admin, grupo_id)
 
     def agregar_horario(self, admin: Administrador, grupo_id: int,
-                        horario: HorarioNuevo) -> Horario:
+                        horario: HorarioNuevo) -> HorarioDeGrupo:
         centro = self._centro_del_grupo(admin, grupo_id)
         with self._bd.transaccion(admin, centro_academico_id=centro) as cur:
             horario_id = RepositorioAdministracion(cur).insertar_horario(
                 grupo_id, horario.dia_semana, horario.hora_inicio, horario.hora_fin,
                 horario.aula)
-        return Horario(horario_id=horario_id, **horario.model_dump())
+        return HorarioDeGrupo(horario_id=horario_id, **horario.model_dump())
 
     # ------------------------------------------------- ayudantes
 
