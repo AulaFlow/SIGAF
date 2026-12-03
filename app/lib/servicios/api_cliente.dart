@@ -1,17 +1,39 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../config.dart';
 import 'cliente_http.dart';
+
+// Errores de la API cuando un fragmento no responde (D20): su "mensaje" ya
+// dice qué pasó. Las pantallas que quieran mostrarlo usan textoDeError()
+// (widgets/aviso_copia.dart); "mensaje" de ApiError no cambia para las demás.
+const codigosDeFragmento = {
+  'fragmento_no_disponible',
+  'dato_no_en_copia',
+  'confirmacion_pendiente',
+};
 
 class ApiError implements Exception {
   final int status;
   final String mensaje;
   final Map<String, String> campos;
 
-  ApiError(this.status, this.mensaje, {this.campos = const {}});
+  final String? codigo;
+  final String? detalle;
+
+  ApiError(this.status, this.mensaje, [this.codigo, this.detalle])
+    : campos = const {};
+
+  ApiError.conCampos(
+    this.status,
+    this.mensaje, {
+    this.campos = const {},
+    this.codigo,
+    this.detalle,
+  });
 
   bool get esValidacion => status == 422;
 
@@ -30,6 +52,24 @@ class ApiCliente {
 
   final http.Client? _clienteInyectado;
   ApiCliente({http.Client? clienteHttp}) : _clienteInyectado = clienteHttp;
+
+  // Aviso de "dato de la copia" (D20): lo muestra ConAvisoCopia. Si un
+  // fragmento no responde, la API lee de su copia y lo marca en encabezados.
+  static final avisoCopia = ValueNotifier<String?>(null);
+
+  static String? avisoDe(Map<String, String> encabezados) {
+    if (encabezados['x-sigaf-origen'] != 'copia') return null;
+    final fragmento = encabezados['x-sigaf-fragmento-copia'] ?? '';
+    final hasta = DateTime.tryParse(
+      encabezados['x-sigaf-replicado-hasta'] ?? '',
+    );
+    final hora = hasta == null
+        ? ''
+        : ', al día hasta las ${hasta.toLocal().hour.toString().padLeft(2, '0')}:'
+              '${hasta.toLocal().minute.toString().padLeft(2, '0')}';
+    return 'El fragmento $fragmento no responde: estos datos vienen de su '
+        'copia$hora y pueden no estar actualizados.';
+  }
 
   String? token;
   Future<void> Function()? onUnauthorized;
@@ -99,6 +139,11 @@ class ApiCliente {
     } catch (_) {
       data = null;
     }
+    final aviso = avisoDe(r.headers);
+    if (aviso != null ||
+        (method.toUpperCase() == 'GET' && r.statusCode < 300)) {
+      avisoCopia.value = aviso;
+    }
     if (r.statusCode >= 200 && r.statusCode < 300) return data;
     if (r.statusCode == 401 &&
         tokenSolicitud != null &&
@@ -122,6 +167,12 @@ class ApiCliente {
     } else {
       mensaje = 'Error HTTP ${r.statusCode}';
     }
-    throw ApiError(r.statusCode, mensaje, campos: campos);
+    throw ApiError.conCampos(
+      r.statusCode,
+      mensaje,
+      campos: campos,
+      codigo: data is Map ? data['error']?.toString() : null,
+      detalle: data is Map ? data['mensaje']?.toString() : null,
+    );
   }
 }

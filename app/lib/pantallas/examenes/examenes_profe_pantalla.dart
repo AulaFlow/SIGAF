@@ -6,6 +6,7 @@ import '../../widgets/estado.dart';
 import 'comun_examenes.dart';
 import 'crear_examen_pantalla.dart';
 import 'resultados_examen_pantalla.dart';
+import '../../widgets/aviso_copia.dart';
 
 class ExamenesGrupoPantalla extends StatefulWidget {
   final Json grupo;
@@ -131,7 +132,10 @@ class _ExamenesGrupoState extends State<ExamenesGrupoPantalla> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      ConAvisoCopia(child: _pantalla(context));
+
+  Widget _pantalla(BuildContext context) {
     return Scaffold(
       backgroundColor: fondo,
       appBar: AppBar(
@@ -151,7 +155,7 @@ class _ExamenesGrupoState extends State<ExamenesGrupoPantalla> {
             return const Center(child: CircularProgressIndicator());
           }
           if (snap.hasError) {
-            return MensajeError(texto: '${snap.error}', reintentar: recargar);
+            return MensajeError(texto: textoDeError(snap.error), reintentar: recargar);
           }
           final examenes = snap.data!;
           return RefreshIndicator(
