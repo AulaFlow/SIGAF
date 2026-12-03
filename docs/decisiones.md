@@ -150,6 +150,7 @@ redactar (Lineamientos 5.1 a 5.3); queda en `docs/bitacora_ia.md`.
   - **Puertos:** los de HAProxy son iguales en las dos máquinas (5432-5437; ver `db/README.md`).
   - **Compose:** `docker-compose.yml` no cambia; cada máquina usa su capa (`docker-compose.mac.yml` / `docker-compose.fedora.yml`).
   - **Certificados:** una sola CA, en la Mac; `certificados_fedora.sh` firma los de la Fedora y se los pasa sin `ca.key`.
+  - **ACL de Tailscale:** Fedora → Mac solo 5432-5433 (A primario y réplica, por HAProxy); Mac → Fedora solo 5434-5435 (B) y 22. Se quitaron los puertos de D18 (6432-6435, 2379, 8008-8009). La política y sus `tests` se guardan fuera del repo (traen las IPs de la tailnet).
 - **Alternativas:**
   - Un solo etcd en la Mac (como D18): si cae la Mac o la VPN, la Fedora no puede elegir primario.
   - etcd de 3 miembros repartido: con 2 máquinas, una siempre tiene la mayoría, así que la otra no puede seguir sola.
@@ -165,7 +166,7 @@ redactar (Lineamientos 5.1 a 5.3); queda en `docs/bitacora_ia.md`.
   - Si una copia está desconectada mucho tiempo y su slot pasa de 2 GB, el slot se invalida y hay que recrear la copia.
   - El log de la copia muestra `pg_hba.conf rejects connection ... user "postgres"`: Patroni revisa el timeline del otro lado como `postgres` y `pg_hba` no lo deja entrar desde la VPN. No afecta a la replicación. Lo resuelve el #64 (Alex: `authentication.rewind` y `pg_hba`, en un PR aparte).
   - Si una API se pierde para siempre, sus transacciones 2PC preparadas se quedan hasta resolverlas a mano (ver `db/README.md`), porque cada API solo recupera las suyas.
-  - La REST de Patroni ya no cruza la VPN (HAProxy revisa el fragmento remoto solo por TCP), así que desaparece el riesgo de D18 sobre 8008/8009.
+  - La REST de Patroni ya no cruza la VPN (HAProxy revisa el fragmento remoto solo por TCP) y la ACL ya no deja pasar 8008/8009, así que desaparece el riesgo de D18 sobre ellos.
   - En la Fedora, firewalld no filtra los puertos que publica Docker; lo que filtra es que HAProxy solo escucha en `127.0.0.1` y en la IP de la VPN, más las ACLs de Tailscale. Se documenta, sin cambio (ver D19).
   - MongoDB solo corre en la Mac: si cae la Mac, la Fedora no tiene mensajes ni archivos.
 - **2PC con dos APIs (propuesta de la IA, aceptada por Ric):**
