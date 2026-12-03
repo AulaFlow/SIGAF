@@ -92,10 +92,13 @@ fedora() {
     echo "== 0. Antes del corte (Fedora)"; preparar
     sleep 5                                    # que la sesión ssh que lanzó esto se cierre
     echo "== 1. $(ahora) tailscale down por $SEG s"
-    tailscale down
+    # Pase lo que pase (error, Ctrl+C), la VPN se vuelve a levantar: si no, nadie
+    # entra a la Fedora por ssh. --accept-risk: lo lanzó una sesión ssh por Tailscale.
+    trap 'tailscale up' EXIT
+    tailscale down --accept-risk=lose-ssh
     durante "$SEG"
     echo "== 2. $(ahora) tailscale up"
-    tailscale up
+    tailscale up && trap - EXIT
     if esperar_streaming; then echo "   $(ahora) ✔ copia de A de vuelta en streaming"
     else echo "   ✘ la copia de A no volvió a streaming"; FALLO=1; fi
     echo "RESULTADO (Fedora): $ESCRITAS escrituras en B durante el corte; fallos=$FALLO"
@@ -106,8 +109,11 @@ mac() {
     echo "== 0. Antes del corte (Mac)"; preparar
     echo "   $(ahora) esperando el corte (la copia de B deja de estar en streaming)..."
     for i in $(seq 1 30); do
-        [ "$(copia_en)" != "Standby Leader streaming" ] && break; sleep 2; done
-    echo "== 1. $(ahora) corte detectado: copia de B $(copia_en)"
+        ! nc -z -G 2 sigaf-fedora 22 >/dev/null 2>&1 && break; sleep 2; done
+    if nc -z -G 2 sigaf-fedora 22 >/dev/null 2>&1; then
+        echo "   ✘ la VPN nunca se cortó (¿falló tailscale down en la Fedora?)"; FALLO=1; return
+    fi
+    echo "== 1. $(ahora) corte detectado: la Fedora no responde; copia de B $(copia_en)"
     durante $((SEG - 15))
     echo "== 2. $(ahora) esperando que vuelva la VPN y la copia de B se ponga al día"
     if esperar_streaming; then echo "   $(ahora) ✔ copia de B de vuelta en streaming"
