@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../../repositorios/mensajes_repositorio.dart';
 import '../../widgets/estado.dart';
 import '../examenes/comun_examenes.dart';
+import '../../widgets/aviso_copia.dart';
 
 class ChatPantalla extends StatefulWidget {
   final Json conversacion;
@@ -131,7 +132,7 @@ class _ChatState extends State<ChatPantalla> {
       agregar([m]);
     } catch (e) {
       if (!mounted) return;
-      avisar(context, '$e', error: true);
+      avisar(context, textoDeError(e), error: true);
     } finally {
       if (mounted) setState(() => enviando = false);
     }
@@ -250,12 +251,15 @@ class _ChatState extends State<ChatPantalla> {
   );
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      ConAvisoCopia(child: _pantalla(context));
+
+  Widget _pantalla(BuildContext context) {
     final Widget lista;
     if (cargando) {
       lista = const Center(child: CircularProgressIndicator());
     } else if (error != null) {
-      lista = MensajeError(texto: '$error', reintentar: reintentar);
+      lista = MensajeError(texto: textoDeError(error), reintentar: reintentar);
     } else if (mensajes.isEmpty) {
       lista = Vacio(
         Icons.forum_outlined,

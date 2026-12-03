@@ -70,28 +70,6 @@ class SigafApp extends StatelessWidget {
       ),
       scaffoldBackgroundColor: const Color(0xfff4f6fa),
     ),
-    // Barra de "dato de la copia" (D20) arriba de cualquier pantalla.
-    builder: (context, child) => Column(
-      children: [
-        ValueListenableBuilder<String?>(
-          valueListenable: ApiCliente.avisoCopia,
-          builder: (_, aviso, _) => aviso == null
-              ? const SizedBox.shrink()
-              : Material(
-                  color: const Color(0xfffff3cd),
-                  child: SafeArea(
-                    bottom: false,
-                    child: ListTile(
-                      dense: true,
-                      leading: const Icon(Icons.history),
-                      title: Text(aviso),
-                    ),
-                  ),
-                ),
-        ),
-        Expanded(child: child ?? const SizedBox.shrink()),
-      ],
-    ),
     home: Consumer<Sesion>(
       builder: (_, s, _) => !s.lista
           ? const Scaffold(body: Center(child: CircularProgressIndicator()))

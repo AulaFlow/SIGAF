@@ -2,6 +2,7 @@
 // encabezados; la app avisa que el dato puede no estar actualizado.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sigaf/servicios/api_cliente.dart';
+import 'package:sigaf/widgets/aviso_copia.dart';
 
 void main() {
   test('sin encabezado de copia no hay aviso', () {
@@ -27,5 +28,24 @@ void main() {
     });
     expect(aviso, contains('fragmento A no responde'));
     expect(aviso, isNot(contains('al día hasta')));
+  });
+
+  test('503 de fragmento: se muestra el mensaje de la API', () {
+    final e = ApiError(
+      503,
+      'Servicio no disponible',
+      'fragmento_no_disponible',
+      'El fragmento B no está disponible; no se puede escribir',
+    );
+    expect(
+      textoDeError(e),
+      'El fragmento B no está disponible; no se puede escribir',
+    );
+  });
+
+  test('otros errores no cambian', () {
+    final e = ApiError(503, 'Servicio no disponible', 'otro', 'detalle');
+    expect(textoDeError(e), 'Servicio no disponible');
+    expect(textoDeError('x'), 'x');
   });
 }
