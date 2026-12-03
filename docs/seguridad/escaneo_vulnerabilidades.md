@@ -1,12 +1,14 @@
-# Escaneo de vulnerabilidades (ZAP) — SIGAF
+# Escaneo de vulnerabilidades (ZAP y nmap) — SIGAF
 
-Lineamientos IV-d: escaneo de la API publicada por HTTPS, hallazgos y corrección.
-Responsable: **Salvador**.
+Lineamientos IV-d: escaneo de la API publicada por HTTPS y de los puertos del sistema,
+hallazgos y corrección. Responsable: **Salvador**.
 
 > **Estado: borrador.** La IA levantó los **hechos** del reporte de ZAP (qué alerta, dónde y
-> por qué) y propuso la corrección en HAProxy. Lo marcado con ✍️ lo decide y redacta
-> Salvador: la valoración de cada hallazgo, la decisión sobre `/docs` (sección 4) y las
-> conclusiones. Quitar este aviso cuando esté revisado.
+> por qué) y propuso la corrección en HAProxy. La sección 7 (nmap) la armó la IA con lo que
+> ya estaba en el repo del #43 y D19 (la bitácora de IA, `docs/decisiones.md` y los compose);
+> las salidas originales de nmap están fuera del repo porque traen IPs. Lo marcado con ✍️ lo
+> decide y redacta Salvador: la valoración de cada hallazgo, la decisión sobre `/docs`
+> (sección 4) y las conclusiones. Quitar este aviso cuando esté revisado.
 
 ## 1. Qué se escaneó
 
@@ -77,6 +79,11 @@ H3 y H4 no se arreglan con encabezados: vienen del HTML que genera FastAPI. Opci
 | **A. Cerrarlos en HAProxy** (la que va en la propuesta) | `http-request return status 404` para esas rutas en el 8443 | Desaparecen H3, H4 y H12; una sola CSP estricta para todo; no se publica el mapa de la API; sin cambios en el código | Quien use la app desde el emulador u otra PC no ve Swagger por el 8443; lo ve en `http://127.0.0.1:8000/docs` en la PC que corre el stack (comprobado: 200) o en `api/openapi.json` del repo |
 | B. Dejarlos con una CSP con excepciones para esas rutas | CSP aparte para `/docs` y `/redoc`: `script-src https://cdn.jsdelivr.net 'sha256-…'`, `style-src … 'unsafe-inline'`, `img-src … https://fastapi.tiangolo.com` | Swagger sigue en el 8443 | H3 y H4 siguen; ZAP marcará `style-src 'unsafe-inline'`; el hash del script en línea se rompe si cambia la versión de FastAPI |
 | C. Servir Swagger UI desde la propia API | `docs_url=None` y una ruta propia con `get_swagger_ui_html(swagger_js_url=…, swagger_css_url=…)` apuntando a archivos estáticos fijados por versión | Sin CDN: se van H3 y H4 sin cerrar `/docs` | Cambio en `api/app/main.py`, archivos estáticos en el repo y en la imagen; sigue publicando el mapa de la API |
+
+La opción A es la que está aplicada en `infra/https/haproxy.cfg` y la que mide el segundo
+escaneo (sección 6). Si Salvador elige B o C, hay que revertir esas líneas y volver a escanear.
+
+✍️ **Decisión de Salvador:** opción ___, porque ___________.
 
 ## 5. Corrección propuesta en HAProxy
 
@@ -203,6 +210,83 @@ Sin token, casi todas las rutas responderán 401/403; para revisar lo que hay de
 que pasarle un JWT de una cuenta de prueba (`-z "-config replacer..."`). ✍️ Decidir si entra en el
 alcance.
 
-## 7. Conclusiones ✍️
+## 7. Escaneo de puertos (nmap, #43 y D19)
 
-(Riesgo residual aceptado, qué queda pendiente y relación con `analisis_riesgos.md`.)
+ZAP solo revisa la API por HTTP. Para ver **qué puertos del sistema quedan alcanzables desde
+la red** se usó nmap en el #43 (requisito 7 de Seguridad). Lo hizo Ricardo el 2026-11-30, en
+dos partes; las decisiones están en `docs/decisiones.md` (D19) y la evidencia en
+`docs/bitacora_ia.md` (filas del 30 nov).
+
+**Sin IPs reales.** Las salidas de nmap se guardaron **fuera del repo** porque traen las IPs de
+la LAN y de Tailscale (D15, D17). Aquí se escriben como `<IP LAN de la Mac>`,
+`<IP VPN de la Mac>`, etc. Solo aparecen tal cual dos rangos que ya están en D19:
+`192.168.77.0/24` (la red interna de Docker del compose) y `192.168.0.0/16` (la regla vieja
+de `pg_hba`). Ninguno es la IP de un equipo.
+
+### 7.1 Qué se escaneó
+
+| Desde | Contra | Para ver |
+|---|---|---|
+| La Fedora | `<IP LAN de la Mac>` | Qué publica la Mac a cualquiera de la misma red (casa o escuela) |
+| La Fedora | `<IP VPN de la Mac>` | Qué deja pasar la ACL de Tailscale |
+| Otro equipo (✍️ confirmar con Ricardo cuál) | `<IP LAN de la Fedora>` y `<IP VPN de la Fedora>` | El sshd de la Fedora en la LAN y por la VPN |
+
+Puertos de interés: 5432-5435 (HAProxy de la base, un puerto por fragmento y papel), 7000
+(tablero de HAProxy), 22 (sshd de la Fedora).
+
+### 7.2 Hallazgos y corrección
+
+| # | Hallazgo (antes) | Riesgo | Corrección | Después | Commit |
+|---|---|---|---|---|---|
+| N1 | **Tablero de HAProxy en `0.0.0.0:7000` sin contraseña**: cualquiera en la LAN veía qué nodo es el primario de cada fragmento y el estado de las réplicas | Reconocimiento: dice a quién atacar | Publicarlo solo en `127.0.0.1:7070` (alternativas: contraseña por HTTP o quitarlo) | Desde la red el 7070 está cerrado; desde la misma PC responde HTTP 200 | `e046b1b` |
+| N2 | **5432-5435 abiertos en la LAN** de la Mac: la base aceptaba conexiones TCP de cualquier equipo de la red (aunque luego pidiera TLS y contraseña) | Fuerza bruta de contraseñas y exposición de PostgreSQL a la LAN | HAProxy publica 5432-5435 solo en `127.0.0.1` y en la IP de la VPN, ya no en `0.0.0.0` (D19) | Desde la LAN, 5432-5435 pasaron de abiertos a **cerrados**; por la VPN, igual que antes (lo limita la ACL) | `cdf3dae` |
+| N3 | `pg_hba` aceptaba replicación y respaldos desde `192.168.0.0/16`, que también cubre las LAN domésticas y la de la escuela | Una regla más amplia de lo necesario | Acotar a `192.168.77.0/24` (la red de Docker del compose) | Los 6 miembros de los clústeres siguieron en `streaming` | `cdf3dae` |
+| N4 | **sshd de la Fedora abierto en la LAN** (puerto 22) | Fuerza bruta contra SSH desde cualquier equipo de la red | Zona `sigaf-vpn` de firewalld (solo ssh) y quitar ssh de FedoraWorkstation | El 22 pasó de abierto a **bloqueado en la LAN**; sigue abierto por la VPN | ver PR del #43 |
+| N5 | 7000 abierto en la LAN de la Mac **después** de N1 | — | Ninguna: es el receptor de **AirPlay de macOS**, no SIGAF (#44) | Sigue abierto; ajeno a SIGAF | — |
+| N6 | Zona FedoraWorkstation abre **1025-65535** en la LAN de la Fedora | Cualquier programa que escuche en ese rango queda visible en la LAN | Ninguna (D19): Docker publica por fuera de firewalld y cerrar el rango puede romper servicios del escritorio | Documentado como riesgo | — |
+
+Por la VPN, en los dos escaneos solo se vio lo que permite la ACL de Tailscale (riesgo
+R-TAILSCALE en `analisis_riesgos.md`).
+
+### 7.3 Estado actual de los puertos (según los compose, después de D20)
+
+D20 (2 dic) cambió la topología **después** de los escaneos: se quitó `docker-compose.vpn.yml`
+y cada máquina publica su fragmento en la VPN con su propia capa. Lo que publica cada compose hoy:
+
+| Puerto | Servicio | Escucha en | Archivo |
+|---|---|---|---|
+| 8443 | HTTPS de la API (HAProxy) | **Todas las interfaces** (a propósito: es la puerta de la app, D14) | `db/docker-compose.yml` |
+| 8000 | API sin TLS | `127.0.0.1` | `db/docker-compose.yml` |
+| 5432-5435 | HAProxy de la base | `127.0.0.1` | `db/docker-compose.yml` |
+| 5432-5433 | Fragmento A (primario y réplica) | `<IP VPN de la Mac>` | `db/docker-compose.mac.yml` |
+| 5434-5435 | Fragmento B (primario y réplica) | `127.0.0.1` y `<IP VPN de la Fedora>` | `db/docker-compose.fedora.yml` |
+| 7070 | Tablero de HAProxy | `127.0.0.1` | `db/docker-compose.yml`, `db/docker-compose.fedora.yml` |
+| 27017 | MongoDB (analítica) | `127.0.0.1` | `db/docker-compose.yml` |
+
+**Hecho:** después de D20 **no se repitió nmap**. La tabla de arriba sale de los archivos,
+no de un escaneo. El 8443 es el único puerto de SIGAF pensado para la LAN, y es el que revisó
+ZAP (secciones 1 a 6).
+
+Para repetirlo (desde otra PC de la misma red; las IPs van en la línea de comandos, no en el repo):
+
+```bash
+# Puertos de SIGAF contra la IP LAN de cada máquina
+nmap -Pn -p 22,5432-5435,6432-6435,7000,7070,8000,8008,8009,8443,27017 <IP LAN de la Mac>
+nmap -Pn -p 22,5432-5435,6432-6435,7000,7070,8000,8008,8009,8443,27017 <IP LAN de la Fedora>
+# Versión y cifrados del 8443
+nmap -Pn -sV --script ssl-enum-ciphers -p 8443 <IP LAN de la Mac>
+```
+
+Antes de guardar la salida en `evidencias/nmap/`, reemplazar las IPs por los marcadores de
+arriba (por ejemplo, con `sed`), o dejarla fuera del repo como en el #43.
+
+✍️ **Decisión de Salvador:** ¿se repite nmap con la topología de D20 antes de la defensa? ¿Se
+guarda la salida anonimizada en el repo o fuera, como en el #43? ___________
+
+✍️ **Valoración de Salvador:** riesgo residual de N5 (AirPlay) y N6 (FedoraWorkstation), y si
+el 8443 abierto en todas las interfaces es aceptable para la demo. ___________
+
+## 8. Conclusiones ✍️
+
+(Riesgo residual aceptado, qué queda pendiente y relación con `analisis_riesgos.md`; incluir
+lo de nmap de la sección 7.)
