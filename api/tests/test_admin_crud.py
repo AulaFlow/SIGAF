@@ -42,7 +42,7 @@ from app.esquemas.administrador import (
     GrupoAdmin,
     GrupoCambios,
     GrupoNuevo,
-    Horario,
+    HorarioDeGrupo,
     HorarioNuevo,
     Materia,
     Periodo,
@@ -472,7 +472,7 @@ def test_crear_grupo_en_el_fragmento_de_su_materia_con_horarios():
                        horarios=[HorarioNuevo(dia_semana=1, hora_inicio=time(8),
                                               hora_fin=time(9, 30), aula="B-12")])
     r = ServicioAdministrador(bd).crear_grupo(ADMIN, datos)
-    assert r.grupo_id == 5 and r.horarios == [Horario(**FILA_HORARIO)]
+    assert r.grupo_id == 5 and r.horarios == [HorarioDeGrupo(**FILA_HORARIO)]
     assert _sql(pool_b)[:2] == [
         (repo.SQL_INSERTAR_GRUPO, (2, 3, 1, "7A", 30)),
         (repo.SQL_INSERTAR_HORARIO, (5, 1, time(8), time(9, 30), "B-12")),
@@ -527,7 +527,7 @@ def test_agregar_horario():
     bd, cur = bd_falsa([{"centro_academico_id": 4}], {"horario_id": 10})
     h = HorarioNuevo(dia_semana=3, hora_inicio=time(10), hora_fin=time(11))
     r = ServicioAdministrador(bd).agregar_horario(ADMIN, 5, h)
-    assert r == Horario(horario_id=10, dia_semana=3, hora_inicio=time(10), hora_fin=time(11),
+    assert r == HorarioDeGrupo(horario_id=10, dia_semana=3, hora_inicio=time(10), hora_fin=time(11),
                         aula=None)
 
 
@@ -716,11 +716,11 @@ def test_profesores_por_ruta(e):
 
 
 def test_grupos_por_ruta(e):
-    grupo = GrupoAdmin(**FILA_GRUPO, horarios=[Horario(**FILA_HORARIO)])
+    grupo = GrupoAdmin(**FILA_GRUPO, horarios=[HorarioDeGrupo(**FILA_HORARIO)])
     for metodo in ("crear_grupo", "grupo", "cambiar_grupo"):
         getattr(e.servicio, metodo).return_value = grupo
     e.servicio.grupos.return_value = [grupo]
-    e.servicio.agregar_horario.return_value = Horario(**FILA_HORARIO)
+    e.servicio.agregar_horario.return_value = HorarioDeGrupo(**FILA_HORARIO)
     cuerpo = {"materia_id": 2, "periodo_id": 1, "profesor_id": 3, "clave": "7A", "cupo": 30,
               "horarios": [{"dia_semana": 1, "hora_inicio": "08:00", "hora_fin": "09:30",
                             "aula": "B-12"}]}
