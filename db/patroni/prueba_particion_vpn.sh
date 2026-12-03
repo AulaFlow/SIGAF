@@ -144,7 +144,9 @@ case "$MODO" in
     fedora) fedora ;;
     mac) mac; verificar ;;
     todo)
-        ssh fedora "mkdir -p ~/$EVIDENCIA_FEDORA && cd ~/proyectofinal/wt-d20/db && nohup bash patroni/prueba_particion_vpn.sh fedora $SEG > ~/$EVIDENCIA_FEDORA/particion_fedora.log 2>&1 < /dev/null &"
+        # En segundo plano: al caer la VPN esa sesión ssh se queda colgada, y la Mac
+        # tiene que empezar a revisar desde el primer segundo del corte.
+        ssh -n fedora "mkdir -p ~/$EVIDENCIA_FEDORA && cd ~/proyectofinal/wt-d20/db && nohup bash patroni/prueba_particion_vpn.sh fedora $SEG > ~/$EVIDENCIA_FEDORA/particion_fedora.log 2>&1 < /dev/null &" >/dev/null 2>&1 &
         mac
         verificar
         echo; echo "== Lo que vio la Fedora (su log):"
