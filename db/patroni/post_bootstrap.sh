@@ -1,7 +1,7 @@
 #!/bin/bash
 # Patroni lo corre UNA vez, en el primer nodo que crea el fragmento.
 # Carga el esquema y la seguridad de Ricardo (orden: 01 02 03 05 06 07 08 09 10 11 12 13)
-# y el usuario de respaldos (issue #26).
+# y los usuarios de respaldos (issue #26) y de rewind (issue #64).
 # synchronous_commit=local: al crear el fragmento todavía no hay réplica y,
 # con CP estricto, cualquier escritura se quedaría esperando.
 set -euo pipefail
@@ -25,4 +25,6 @@ correr -f /sigaf-sql/13_estado_copia.sql
 correr -f /sigaf-sql/14_decision_2pc.sql
 # Usuario de solo lectura para respaldos (issue #26)
 correr -v pass_respaldo="$SIGAF_PASS_RESPALDO" -f /sigaf-sql/respaldos/crear_usuario.sql
+# Usuario con que Patroni revisa al líder tras un failover (issue #64)
+correr -v pass_rewind="$SIGAF_PASS_REWIND" -f /sigaf-sql/rewind/crear_usuario.sql
 echo "[sigaf] esquema y seguridad cargados en $(hostname)"

@@ -186,7 +186,28 @@ primario viejo (`ttl` = 20 s); el script lo espera. Si se regresa antes, el
 nodo que era primario puede quedar atorado igual que en el escenario 1 y el
 script le hace `reinit`.
 
-## Limitación conocida: el primario viejo no se resincroniza solo
+## Resuelto (#64, 3 dic 2026): el primario viejo ya se resincroniza solo
+
+Con el usuario `sigaf_rewind` (`authentication.rewind` de Patroni, solo `LOGIN`, solo la
+base `postgres`, solo la red de Docker y con TLS), Patroni ya puede revisar al nuevo
+primario. Corrida de nuevo `prueba_particion.sh primario` en A y en B (3 dic, PC de alex):
+
+| | Fragmento A | Fragmento B |
+|---|---|---|
+| Cambio de primario | 23 s (pg-a2 → pg-a1) | 28 s (pg-b1 → pg-b2) |
+| Al regresar la red | **Volvió solo** | **Volvió solo** |
+| ¿Hizo falta `reinit`? | No | No |
+| Resultado | Cero pérdida | Cero pérdida |
+
+En el log del nodo viejo: `reinitializing due to diverged timelines` y luego
+`replica has been created using basebackup`, sin intervención. Los rechazos de
+`pg_hba` al usuario `postgres` desaparecieron. El script conserva el `reinit` solo
+como respaldo por si un nodo no vuelve en 45 s. Antes de este cambio (3 dic, 02:06 UTC)
+el fragmento A estuvo ~28 min sin escrituras tras un failover, hasta el `reinit` a mano.
+
+Lo que sigue documenta la situación anterior.
+
+## Antes del #64: el primario viejo no se resincronizaba solo
 
 En el escenario 1, cuando el primario viejo regresa queda como
 `Replica running` con la **línea de tiempo (TL) vieja** y no copia nada.
@@ -203,7 +224,7 @@ esperando. En el log se ve:
 FATAL:  pg_hba.conf rejects connection for host "192.168.77.2", user "postgres"
 ```
 
-**Decisión (alex, 29 nov 2026):** no cambiar la configuración de seguridad.
+**Decisión (alex, 29 nov 2026; cambiada el 3 dic por el #64):** no cambiar la configuración de seguridad.
 El script detecta que el nodo se atoró y corre:
 
 ```bash
