@@ -17,6 +17,7 @@ from ..dominio.excepciones import (
     NoEncontradoError,
     RegistroDuplicadoError,
     ReglaDeNegocioError,
+    ServicioNoDisponibleError,
     SigafError,
 )
 
@@ -26,6 +27,9 @@ SQLSTATE_NO_ENCONTRADO = "P0002"
 SQLSTATE_UNICO = "23505"                     # unique_violation
 SQLSTATE_LLAVE_FORANEA = "23503"             # foreign_key_violation (#62)
 SQLSTATE_CHECK = "23514"                     # check_violation
+# Se cortó la conexión o el servidor se está apagando (p. ej. el fragmento se cayó a
+# media consulta, D20): 08xxx = connection_exception, 57P0x = admin/crash shutdown.
+PREFIJOS_SIN_CONEXION = ("08", "57P01", "57P02", "57P03")
 
 
 def _sqlstate(error: psycopg.Error) -> str | None:
@@ -36,6 +40,9 @@ def _sqlstate(error: psycopg.Error) -> str | None:
 
 def traducir_error_bd(error: psycopg.Error) -> SigafError | None:
     estado = _sqlstate(error)
+    if isinstance(error, psycopg.OperationalError) and (
+            estado is None or estado.startswith(PREFIJOS_SIN_CONEXION)):
+        return ServicioNoDisponibleError("Se perdió la conexión con la base de datos")
     mensaje = error.diag.message_primary or "La base de datos rechazó la operación"
     restriccion = error.diag.constraint_name or ""
     tabla = error.diag.table_name or ""

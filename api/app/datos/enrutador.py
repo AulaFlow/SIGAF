@@ -12,6 +12,13 @@ Reglas (decisión del equipo, CAP: CP en lo académico):
     - "de todos"      -> en_todos(): corre la consulta en cada fragmento y junta resultados
 Las réplicas no se usan para escribir; quedan como respaldo (failover en el issue #9).
 
+Un fragmento por máquina (D20, issue #27):
+    - "sin centro" va al fragmento LOCAL de esta API (SIGAF_FRAGMENTO_LOCAL): login,
+      catálogos y bitácora de accesos siguen aunque la otra máquina no responda.
+    - Si un fragmento no responde: la lectura va a su copia (SIGAF_DB_COPIAS) y la
+      escritura responde 503 (FragmentoNoDisponibleError). Ver disponibilidad.py.
+    - en_todos() siempre es lectura: si un fragmento no responde, busca en su copia.
+
 Tablas replicadas (usuario) y commit en dos fases (2PC, issue #62):
     transaccion_global() abre una transacción en CADA fragmento y al final:
         fase 1: PREPARE TRANSACTION en A y luego en B (cada uno promete que puede confirmar)
@@ -37,7 +44,9 @@ import psycopg
 from psycopg.rows import dict_row
 
 from ..config import Configuracion
+from ..dominio.excepciones import FragmentoNoDisponibleError
 from ..dominio.personas import Persona
+from .disponibilidad import EstadoCopia, estado_actual
 from .errores import traducir_error_bd
 from .postgres import BaseDeDatos, FuenteDeConexiones, TransaccionGlobal
 
@@ -46,6 +55,8 @@ log = logging.getLogger("sigaf.api")
 
 PREFIJO_2PC = "sigaf2pc-"                 # así recuperar_2pc() solo toca las nuestras
 ANTIGUEDAD_RECUPERAR = timedelta(minutes=1)   # una más nueva puede seguir en curso
+
+SQL_ESTADO_COPIA = "SELECT replicado_hasta, ultimo_contacto FROM sigaf.fn_estado_copia()"
 
 SQL_DIRECTORIO = (
     "SELECT centro_academico_id, fragmento, host_primario, host_replica "
@@ -116,13 +127,17 @@ class Enrutador:
     """Sabe a qué fragmento va cada centro y qué pool usar para cada fragmento."""
 
     def __init__(
-        self, fragmentos: Mapping[str, Fragmento], pools: Mapping[str, FuenteDeConexiones]
+        self, fragmentos: Mapping[str, Fragmento], pools: Mapping[str, FuenteDeConexiones],
+        local: str | None = None,
     ) -> None:
         if not fragmentos:
             raise DirectorioInvalidoError("directorio_fragmento está vacío")
         faltan = set(fragmentos) - set(pools)
         if faltan:
             raise DirectorioInvalidoError(f"Falta el pool de: {', '.join(sorted(faltan))}")
+        if local is not None and local not in fragmentos:
+            raise DirectorioInvalidoError(f"El fragmento local {local} no está en el directorio")
+        self.local = local
         self.fragmentos = dict(fragmentos)
         self._pools = dict(pools)
         self._centro_a_fragmento = {
@@ -135,10 +150,14 @@ class Enrutador:
         except KeyError:
             raise CentroDesconocidoError(centro_academico_id) from None
 
-    def pool_para(self, centro_academico_id: int | None = None) -> FuenteDeConexiones:
+    def fragmento_para(self, centro_academico_id: int | None = None) -> str:
         if centro_academico_id is None:
-            return self._pools[self.nombres()[0]]   # catálogos replicados: cualquiera sirve
-        return self._pools[self.fragmento_de(centro_academico_id)]
+            # Catálogos replicados: cualquiera sirve; el de esta máquina si se configuró (D20).
+            return self.local or self.nombres()[0]
+        return self.fragmento_de(centro_academico_id)
+
+    def pool_para(self, centro_academico_id: int | None = None) -> FuenteDeConexiones:
+        return self._pools[self.fragmento_para(centro_academico_id)]
 
     def nombres(self) -> list[str]:
         return sorted(self.fragmentos)
@@ -150,20 +169,62 @@ class Enrutador:
 class BaseDistribuida(BaseDeDatos):
     """BaseDeDatos que elige el fragmento según el centro (usa el enchufe pool_para)."""
 
-    def __init__(self, config: Configuracion, enrutador: Enrutador) -> None:
+    def __init__(
+        self, config: Configuracion, enrutador: Enrutador,
+        copias: Mapping[str, FuenteDeConexiones] | None = None,
+    ) -> None:
         super().__init__(config, enrutador.pool_para(None))
         self.enrutador = enrutador
+        self._copias = dict(copias or {})   # fragmento -> pool de su copia (D20)
 
     def pool_para(self, centro_academico_id: int | None = None) -> FuenteDeConexiones:
         return self.enrutador.pool_para(centro_academico_id)
 
+    def prestar(
+        self, centro_academico_id: int | None, solo_lectura: bool
+    ) -> tuple[FuenteDeConexiones, psycopg.Connection]:
+        """Conexión al primario del fragmento; si no responde, la decisión de D20:
+        lectura -> copia (marcada en la respuesta); escritura -> 503."""
+        nombre = self.enrutador.fragmento_para(centro_academico_id)
+        pool = self.enrutador.pool_de_fragmento(nombre)
+        try:
+            return pool, pool.getconn()
+        except psycopg.OperationalError:    # incluye PoolTimeout: no respondió a tiempo
+            log.warning("El fragmento %s no responde (%s)", nombre,
+                        "lectura" if solo_lectura else "escritura")
+            if not solo_lectura:
+                raise FragmentoNoDisponibleError(nombre, escritura=True) from None
+            return self._prestar_copia(nombre)
+
+    def _prestar_copia(self, nombre: str) -> tuple[FuenteDeConexiones, psycopg.Connection]:
+        copia = self._copias.get(nombre)
+        if copia is None:
+            raise FragmentoNoDisponibleError(nombre, escritura=False)
+        try:
+            conexion = copia.getconn()
+        except psycopg.OperationalError:
+            raise FragmentoNoDisponibleError(nombre, escritura=False) from None
+        try:
+            with conexion.cursor() as cur:
+                cur.execute(SQL_ESTADO_COPIA)
+                replicado_hasta, ultimo_contacto = cur.fetchone()
+        except psycopg.Error:
+            conexion.rollback()
+            copia.putconn(conexion)
+            raise FragmentoNoDisponibleError(nombre, escritura=False) from None
+        estado = estado_actual()
+        if estado is not None:
+            estado.leyo_de_copia(nombre, EstadoCopia(replicado_hasta, ultimo_contacto))
+        return copia, conexion
+
     @contextmanager
     def transaccion_en_fragmento(
-        self, fragmento: str, persona: Persona | None = None
+        self, fragmento: str, persona: Persona | None = None, solo_lectura: bool | None = None
     ) -> Iterator[psycopg.Cursor]:
         """Una transacción en un fragmento concreto (la usa en_todos)."""
         centro = self.enrutador.fragmentos[fragmento].centros[0]
-        with self.transaccion(persona, centro_academico_id=centro) as cur:
+        with self.transaccion(persona, centro_academico_id=centro,
+                              solo_lectura=solo_lectura) as cur:
             yield cur
 
     def en_todos(
@@ -172,11 +233,12 @@ class BaseDistribuida(BaseDeDatos):
         """Corre la misma consulta en cada fragmento y junta los resultados (A y luego B).
 
         Cada fragmento va en su propia transacción: si uno falla, se lanza el error
-        y no se regresan resultados a medias.
+        y no se regresan resultados a medias. Siempre es lectura (D20): si un
+        fragmento no responde se busca en su copia, aunque la petición sea POST.
         """
         resultados: list[T] = []
         for nombre in self.enrutador.nombres():
-            with self.transaccion_en_fragmento(nombre, persona) as cur:
+            with self.transaccion_en_fragmento(nombre, persona, solo_lectura=True) as cur:
                 resultados.extend(consulta(cur))
         return resultados
 
@@ -191,7 +253,11 @@ class BaseDistribuida(BaseDeDatos):
         try:
             for nombre in nombres:
                 pool = self.enrutador.pool_de_fragmento(nombre)
-                conexion = pool.getconn()
+                try:
+                    conexion = pool.getconn()
+                except psycopg.OperationalError:
+                    # Todo o nada (#62) y CP (D20): sin un fragmento no se escribe en ninguno.
+                    raise FragmentoNoDisponibleError(nombre, escritura=True) from None
                 prestadas.append((pool, conexion))
                 conexion.tpc_begin(gid)
                 iniciadas.append(conexion)
@@ -290,7 +356,9 @@ def crear_base_distribuida(
     """Arma la base al arrancar la API.
 
     1. Con el pool inicial (SIGAF_DB_HOST) lee directorio_fragmento.
-    2. Abre un pool al primario de cada fragmento.
+    2. Abre un pool al primario de cada fragmento y a cada copia (D20). abrir()
+       no debe esperar: si la otra máquina no responde al arrancar, la API arranca
+       igual y ese fragmento se atiende desde su copia.
     Si el directorio está vacío (base recién creada), se queda con un solo pool,
     así la API sigue funcionando en desarrollo.
 
@@ -318,8 +386,14 @@ def crear_base_distribuida(
         pool = fabrica_pool(replace(config, db_host=nodo.host, db_puerto=nodo.puerto))
         abrir(pool)
         pools[nombre] = pool
-    nuevos = [p for p in pools.values() if p is not pool_inicial]
-    base = BaseDistribuida(config, Enrutador(fragmentos, pools))
+    copias: dict[str, Any] = {}
+    for nombre, host, puerto in config.copias:
+        if nombre not in fragmentos:
+            raise DirectorioInvalidoError(f"La copia de {nombre} no es de un fragmento conocido")
+        copias[nombre] = fabrica_pool(replace(config, db_host=host, db_puerto=puerto))
+        abrir(copias[nombre])
+    nuevos = [p for p in pools.values() if p is not pool_inicial] + list(copias.values())
+    base = BaseDistribuida(config, Enrutador(fragmentos, pools, config.fragmento_local), copias)
     try:
         base.recuperar_2pc()      # lo que haya quedado a medias si la API se cayó (#62)
     except psycopg.Error:

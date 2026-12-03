@@ -26,6 +26,7 @@ from psycopg_pool import ConnectionPool
 
 from ..config import Configuracion
 from ..dominio.personas import Persona
+from .disponibilidad import es_solo_lectura
 from .errores import traducir_error_bd
 
 T = TypeVar("T")
@@ -48,6 +49,9 @@ def crear_pool(config: Configuracion) -> ConnectionPool:
         open=False,
         name="sigaf_api",
         check=ConnectionPool.check_connection,   # descarta conexiones caídas antes de prestarlas
+        # Si el fragmento no responde, getconn() se rinde rápido (PoolTimeout) en lugar
+        # de dejar colgada la petición 30 s (D20). Con connect_timeout en el dsn.
+        timeout=config.db_timeout,
     )
 
 
@@ -104,16 +108,30 @@ class BaseDeDatos:
             variables.update(persona.variables_de_sesion())
         return variables
 
+    def prestar(
+        self, centro_academico_id: int | None, solo_lectura: bool
+    ) -> tuple[FuenteDeConexiones, psycopg.Connection]:
+        """Pool y conexión para la transacción. Con una sola base, la de siempre.
+
+        BaseDistribuida (enrutador.py) lo sobrescribe: si el fragmento no responde
+        y es lectura, presta una conexión de la copia (D20).
+        """
+        pool = self.pool_para(centro_academico_id)
+        return pool, pool.getconn()
+
     @contextmanager
     def transaccion(
-        self, persona: Persona | None = None, centro_academico_id: int | None = None
+        self, persona: Persona | None = None, centro_academico_id: int | None = None,
+        solo_lectura: bool | None = None,
     ) -> Iterator[psycopg.Cursor]:
+        """solo_lectura: None = lo decide la petición (GET/HEAD, ver disponibilidad.py)."""
         # Fragmento: el centro explícito o, si no se da, el de la persona autenticada
         # (shard key). Sin ninguno de los dos, catálogos: cualquier fragmento sirve.
         if centro_academico_id is None and persona is not None:
             centro_academico_id = persona.centro_academico_id
-        pool = self.pool_para(centro_academico_id)
-        conexion = pool.getconn()
+        if solo_lectura is None:
+            solo_lectura = es_solo_lectura()
+        pool, conexion = self.prestar(centro_academico_id, solo_lectura)
         try:
             with conexion.cursor(row_factory=dict_row) as cur:   # filas como dict
                 self._preparar_sesion(cur, persona)
