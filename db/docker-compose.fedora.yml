@@ -20,6 +20,7 @@
 #   (HAProxy de la Mac, 5432) con el slot permanente copia_a.
 # - HAProxy: haproxy.fedora.cfg. Publica el primario y la réplica de B en la
 #   IP de la Fedora en la VPN para la copia, la API y los respaldos de la Mac.
+#   En localhost solo publica B (5434/5435) y el tablero.
 # - Sin MongoDB ni respaldos aquí: corren en la Mac. Las estadísticas de la API
 #   de la Fedora responden 503 (no hay base de análisis).
 # - API: su fragmento local es B y, si A no responde, lee de la copia (haproxy:5436).
@@ -71,7 +72,12 @@ services:
   haproxy:
     environment:
       SIGAF_IP_MAC: ${SIGAF_IP_MAC:?falta en .env}
-    ports:
+    # Sin 127.0.0.1:5432/5433: en la Fedora los usa el PostgreSQL del sistema
+    # y A vive en la Mac. En localhost solo B y el tablero.
+    ports: !override
+      - "127.0.0.1:5434:5434"
+      - "127.0.0.1:5435:5435"
+      - "127.0.0.1:7070:7000"
       - "${SIGAF_IP_FEDORA:?falta en .env}:5434:5434"
       - "${SIGAF_IP_FEDORA:?falta en .env}:5435:5435"
     volumes: !override
