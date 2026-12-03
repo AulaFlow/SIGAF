@@ -2,18 +2,22 @@
 
 import csv
 
+import matplotlib.pyplot as plt
 import mongomock
 import pandas as pd
 import pytest
+from matplotlib.colors import to_hex
 
 from analitica import __main__ as cli
-from analitica.graficas import SinDatosError
+from analitica.graficas import COLOR_SEMAFORO, DispersionRiesgo, SemaforoPorCentro, SinDatosError
 from analitica.repositorio import RepositorioMongo
 from analitica.riesgo import (
     AMARILLO,
     FALTAS_AMARILLO,
     FALTAS_ROJO,
+    INCUMPLIDAS_AMARILLO,
     INCUMPLIDAS_ROJO,
+    PROMEDIO_AMARILLO,
     PROMEDIO_ROJO,
     ROJO,
     VERDE,
@@ -53,7 +57,7 @@ class RepositorioEnMemoria(RepositorioMongo):
 
 
 def actividad(alumno_id, a_tiempo, tardias, no_entregadas, faltas, periodo=PERIODO):
-    return {"alumno_id": alumno_id, "periodo": periodo, "centro_academico_id": 1,
+    return {"alumno_id": alumno_id, "periodo": periodo, "centro_academico_id": 1, "centro": "CCB",
             "entregas_a_tiempo": a_tiempo, "entregas_tardias": tardias,
             "no_entregadas": no_entregadas, "faltas": faltas}
 
@@ -158,7 +162,7 @@ def test_leer_filtra_periodo_y_pide_solo_lo_necesario(datos):
         assert pipeline[0] == {"$match": {"periodo": PERIODO}}
         proyeccion = pipeline[-1]["$project"]
         assert proyeccion["_id"] == 0
-        assert "centro" not in proyeccion
+        assert not {"nombre", "apellidos", "matricula", "correo"} & set(proyeccion)
 
 
 def test_sin_actividad_avisa():
@@ -232,3 +236,88 @@ def test_subcomando_riesgo_sin_datos(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(cliente, "close", lambda: None)
     assert cli.main(["riesgo", "--salida", str(tmp_path)]) == 1
     assert "actividad_alumno" in capsys.readouterr().err
+
+
+# -- gráficas de riesgo (graficas.py) -------------------------------------------
+
+def repo_con_riesgo(alertas) -> RepositorioEnMemoria:
+    """MongoDB en memoria con riesgo_alumno ya calculado."""
+    repo = RepositorioEnMemoria(mongomock.MongoClient()["prueba"])
+    repo.guardar_lote(alertas)
+    return repo
+
+
+def alerta(alumno_id, centro, semaforo, promedio=7.0, pct=10.0, periodo=PERIODO):
+    return AlertaRiesgo(alumno_id, periodo, 1 if centro == "CCB" else 2, centro, promedio, pct, 0, semaforo, "")
+
+
+@pytest.fixture
+def repo_riesgo():
+    alertas = ([alerta(i, "CCB", ROJO, 4.0, 60.0) for i in range(2)]
+               + [alerta(i, "CCB", AMARILLO) for i in range(2, 5)]
+               + [alerta(i, "CCB", VERDE, 9.0, 0.0) for i in range(5, 10)]
+               + [alerta(i, "CCEA", VERDE, 8.0, 5.0) for i in range(10, 14)]
+               + [alerta(14, "CCEA", AMARILLO, None, 40.0)])           # sin calificaciones
+    return repo_con_riesgo(alertas)
+
+
+def test_semaforo_por_centro_cuenta_cada_color(repo_riesgo):
+    g = SemaforoPorCentro(repo_riesgo)
+    datos = repo_riesgo.agregar(g.coleccion, g.pipeline())
+    assert datos == [{"_id": "CCB", ROJO: 2, AMARILLO: 3, VERDE: 5},
+                     {"_id": "CCEA", ROJO: 0, AMARILLO: 1, VERDE: 4}]
+
+
+def test_semaforo_por_centro_dibuja_porcentajes_apilados(repo_riesgo):
+    g = SemaforoPorCentro(repo_riesgo)
+    fig = g.generar()
+    try:
+        ax = fig.axes[0]
+        # 3 colores x 2 centros; rojo abajo (y = 0) y las alturas de cada centro suman 100 %
+        barras = ax.patches
+        assert len(barras) == 6
+        assert [b.get_y() for b in barras[:2]] == [0, 0]
+        assert barras[0].get_height() == pytest.approx(20.0)        # 2 de 10 en CCB
+        for i in range(2):
+            assert sum(b.get_height() for b in barras[i::2]) == pytest.approx(100.0)
+        # CCEA no tiene rojos: el segmento de 0 % no lleva número
+        assert "0 %" not in [t.get_text() for t in ax.texts]
+        assert [t.get_text() for t in ax.get_legend().get_texts()] == ["Rojo", "Amarillo", "Verde"]
+    finally:
+        plt.close(fig)
+
+
+def test_dispersion_colorea_por_semaforo_y_dibuja_umbrales(repo_riesgo):
+    fig = DispersionRiesgo(repo_riesgo).generar()
+    try:
+        ax = fig.axes[0]
+        etiquetas = [t.get_text() for t in ax.get_legend().get_texts()]
+        assert etiquetas == ["Verde (9)", "Amarillo (3)", "Rojo (2)"]    # el de sin promedio no se dibuja
+        # rojo encima de todo (se dibuja al final) y con su color
+        assert to_hex(ax.collections[-1].get_facecolor()[0], keep_alpha=False) == COLOR_SEMAFORO[ROJO]
+        horizontales = {ln.get_ydata()[0] for ln in ax.lines if ln.get_ydata()[0] == ln.get_ydata()[1]}
+        verticales = {ln.get_xdata()[0] for ln in ax.lines if ln.get_xdata()[0] == ln.get_xdata()[1]}
+        assert {PROMEDIO_ROJO, PROMEDIO_AMARILLO} <= horizontales
+        assert {INCUMPLIDAS_ROJO, INCUMPLIDAS_AMARILLO} <= verticales
+        assert any("1 alumnos sin calificaciones" in t.get_text() for t in ax.texts)
+    finally:
+        plt.close(fig)
+
+
+def test_las_graficas_de_riesgo_filtran_periodo(repo_riesgo):
+    for cls in (SemaforoPorCentro, DispersionRiesgo):
+        g = cls(repo_riesgo, periodo="2025-ENE-JUN")
+        assert repo_riesgo.agregar(g.coleccion, g.pipeline()) == []
+
+
+def test_graficas_de_riesgo_sin_datos_piden_correr_riesgo(tmp_path):
+    vacio = RepositorioEnMemoria(mongomock.MongoClient()["vacio"])
+    for cls in (SemaforoPorCentro, DispersionRiesgo):
+        with pytest.raises(SinDatosError, match="analitica riesgo"):
+            cls(vacio).guardar(tmp_path)
+
+
+def test_graficas_de_riesgo_en_png(repo_riesgo, tmp_path):
+    for cls in (SemaforoPorCentro, DispersionRiesgo):
+        ruta = cls(repo_riesgo).guardar(tmp_path)
+        assert ruta.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n" and ruta.stat().st_size > 10_000

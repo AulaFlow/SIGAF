@@ -1,7 +1,8 @@
 # Análisis con MongoDB y gráficas (issues #14 y #15)
 
 Copia indicadores de los fragmentos de PostgreSQL a MongoDB (ETL por lotes,
-consistencia eventual) y genera las 3 gráficas que eligió el equipo con Matplotlib.
+consistencia eventual) y genera las 3 gráficas que eligió el equipo con Matplotlib, más 2 de la
+alerta de riesgo (`4_semaforo_por_centro.png` y `5_promedio_vs_incumplidas.png`, leen `riesgo_alumno`).
 
 ```
 PostgreSQL fragmento A ─┐                       ┌─ 1_distribucion_calificaciones.png
@@ -27,7 +28,7 @@ El ETL usa la cuenta `sigaf_etl_svc`, que no puede leer nombres, usuarios ni men
 - `fuentes.py`: `FuentePostgres`, un administrador de contexto (`with`) de solo lectura que lee por lotes con DB-API.
 - `repositorio.py`: `RepositorioAnalitico` (interfaz) y `RepositorioMongo` (pymongo). El ETL y las gráficas dependen de la interfaz, no de pymongo.
 - `etl.py`: `ProcesoETL` recorre los fragmentos y escribe en lotes; si un fragmento falla, lanza `ETLError` indicando cuál.
-- `graficas.py`: `Grafica` (plantilla) y una subclase por gráfica (polimorfismo). Cada una define su consulta de agregación en MongoDB y cómo dibujarla.
+- `graficas.py`: `Grafica` (plantilla) y una subclase por gráfica (polimorfismo). Cada una define su consulta de agregación en MongoDB y cómo dibujarla. `SemaforoPorCentro` y `DispersionRiesgo` usan los colores de estado (rojo, ámbar, verde) siempre con etiqueta, y en la dispersión también con una forma distinta, para que no dependa solo del color (daltonismo).
 - `riesgo.py`: alerta temprana. `AnalisisRiesgo` lee `actividad_alumno` e `historico_calificaciones`, calcula con pandas y asigna el semáforo con `clasificar()` (función pura); los umbrales son constantes al inicio del archivo. Solo usa `alumno_id`.
 
 ## Uso
@@ -41,8 +42,8 @@ docker run --name sigaf-mongo -p 27017:27017 -d mongo:7      # MongoDB local
 export SIGAF_DSN="postgresql://sigaf_etl_svc@localhost:5432/postgres"
 export PGPASSWORD=<contraseña de sigaf_etl_svc>
 python -m analitica etl
-python -m analitica graficas --periodo 2026-AGO-DIC          # PNG en graficas/
 python -m analitica riesgo --periodo 2026-AGO-DIC            # riesgo_alumno + reportes/riesgo_2026-AGO-DIC.csv
+python -m analitica graficas --periodo 2026-AGO-DIC          # PNG en graficas/ (sin 'riesgo' antes, se salta las 2 de riesgo con un aviso)
 ```
 
 Con los dos fragmentos:

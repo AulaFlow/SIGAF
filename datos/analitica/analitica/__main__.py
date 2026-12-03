@@ -39,7 +39,7 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="python -m analitica")
     sub = p.add_subparsers(dest="comando", required=True)
     sub.add_parser("etl", help="copia los indicadores de PostgreSQL a MongoDB")
-    g = sub.add_parser("graficas", help="genera las 3 gráficas en PNG")
+    g = sub.add_parser("graficas", help="genera las gráficas en PNG (las 2 de riesgo, solo si ya se corrió 'riesgo')")
     g.add_argument("--periodo", help="p. ej. 2026-AGO-DIC (default: todos)")
     g.add_argument("--salida", default="graficas", help="carpeta de salida")
     r = sub.add_parser("riesgo", help="semáforo de alumnos en riesgo: riesgo_alumno en MongoDB y CSV")

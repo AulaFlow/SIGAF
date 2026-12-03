@@ -27,7 +27,7 @@ from typing import Any, ClassVar
 
 import pandas as pd
 
-from .graficas import SinDatosError
+from .errores import SinDatosError
 from .modelos import Documento
 from .repositorio import RepositorioAnalitico
 
@@ -45,7 +45,7 @@ FALTAS_AMARILLO = 4
 ROJO, AMARILLO, VERDE = "rojo", "amarillo", "verde"
 ORDEN_SEMAFORO = {ROJO: 0, AMARILLO: 1, VERDE: 2}   # para listar primero a los de rojo
 
-COLUMNAS_CSV = ("periodo", "alumno_id", "centro_academico_id", "promedio",
+COLUMNAS_CSV = ("periodo", "alumno_id", "centro_academico_id", "centro", "promedio",
                 "pct_incumplidas", "faltas", "semaforo", "motivos")
 
 
@@ -58,6 +58,7 @@ class AlertaRiesgo(Documento):
     alumno_id: int
     periodo: str
     centro_academico_id: int
+    centro: str                     # clave del centro (CCB, CCEA...): catálogo, no dato personal
     promedio: float | None          # None: todavía no tiene calificaciones
     pct_incumplidas: float
     faltas: int
@@ -112,7 +113,7 @@ class AnalisisRiesgo:
         """Trae de MongoDB solo los campos que se usan ($project), nunca nombres."""
         actividad = self._repo.agregar("actividad_alumno", [
             *self._filtro_periodo(),
-            {"$project": {"_id": 0, "alumno_id": 1, "periodo": 1, "centro_academico_id": 1,
+            {"$project": {"_id": 0, "alumno_id": 1, "periodo": 1, "centro_academico_id": 1, "centro": 1,
                           "entregas_a_tiempo": 1, "entregas_tardias": 1, "no_entregadas": 1, "faltas": 1}},
         ])
         calificaciones = self._repo.agregar("historico_calificaciones", [
@@ -158,7 +159,7 @@ class AnalisisRiesgo:
         return [
             AlertaRiesgo(
                 alumno_id=int(f.alumno_id), periodo=str(f.periodo),
-                centro_academico_id=int(f.centro_academico_id),
+                centro_academico_id=int(f.centro_academico_id), centro=str(f.centro),
                 promedio=None if pd.isna(f.promedio) else float(f.promedio),
                 pct_incumplidas=float(f.pct_incumplidas), faltas=int(f.faltas),
                 semaforo=str(f.semaforo), motivos=str(f.motivos),
