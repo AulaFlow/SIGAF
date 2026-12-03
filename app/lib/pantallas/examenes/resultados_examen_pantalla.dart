@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../repositorios/examenes_repositorio.dart';
 import '../../widgets/estado.dart';
 import 'comun_examenes.dart';
+import '../../widgets/aviso_copia.dart';
 
 class ResultadosExamenPantalla extends StatefulWidget {
   final Json examen;
@@ -50,7 +51,7 @@ class _ResultadosState extends State<ResultadosExamenPantalla> {
       recargar();
     } catch (e) {
       if (!mounted) return;
-      avisar(context, '$e', error: true);
+      avisar(context, textoDeError(e), error: true);
     }
   }
 
@@ -177,7 +178,10 @@ class _ResultadosState extends State<ResultadosExamenPantalla> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      ConAvisoCopia(child: _pantalla(context));
+
+  Widget _pantalla(BuildContext context) {
     return Scaffold(
       backgroundColor: fondo,
       appBar: AppBar(
@@ -192,7 +196,7 @@ class _ResultadosState extends State<ResultadosExamenPantalla> {
             return const Center(child: CircularProgressIndicator());
           }
           if (snap.hasError) {
-            return MensajeError(texto: '${snap.error}', reintentar: recargar);
+            return MensajeError(texto: textoDeError(snap.error), reintentar: recargar);
           }
           final alumnos = snap.data!;
           return RefreshIndicator(

@@ -29,11 +29,15 @@ from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
+from .datos.disponibilidad import estado_actual
 from .dominio.excepciones import (
     CalificacionInvalidaError,
+    ConfirmacionInciertaError,
     CredencialesInvalidasError,
     DatoInvalidoError,
+    DatoNoEnCopiaError,
     EntregaFueraDeTiempoError,
+    FragmentoNoDisponibleError,
     InscripcionDuplicadaError,
     NoEncontradoError,
     PermisoDenegadoError,
@@ -72,6 +76,13 @@ TRADUCCIONES: dict[type[SigafError], Traduccion] = {
     ReglaDeNegocioError: Traduccion(status.HTTP_409_CONFLICT, "regla_de_negocio"),
     CalificacionInvalidaError: Traduccion(422, "calificacion_invalida"),
     DatoInvalidoError: Traduccion(422, "dato_invalido"),
+    # D20: el mensaje dice qué fragmento no responde y qué pasó con la petición; es
+    # lo que la app le muestra a la persona (no trae hosts ni SQL).
+    DatoNoEnCopiaError: Traduccion(status.HTTP_503_SERVICE_UNAVAILABLE, "dato_no_en_copia"),
+    ConfirmacionInciertaError: Traduccion(status.HTTP_503_SERVICE_UNAVAILABLE,
+                                          "confirmacion_pendiente"),
+    FragmentoNoDisponibleError: Traduccion(status.HTTP_503_SERVICE_UNAVAILABLE,
+                                           "fragmento_no_disponible"),
     # El mensaje original dice qué base falló (detalle interno): se manda uno fijo.
     ServicioNoDisponibleError: Traduccion(status.HTTP_503_SERVICE_UNAVAILABLE,
                                           "servicio_no_disponible", MENSAJE_NO_DISPONIBLE),
@@ -90,9 +101,19 @@ def cuerpo(error: str, mensaje: str) -> dict[str, str]:
     return {"error": error, "mensaje": mensaje}
 
 
+def segun_la_copia(error: SigafError) -> SigafError:
+    """D20: si esta petición leyó de la copia de un fragmento y "no se encontró", no
+    es 404: el dato podría existir en el fragmento caído y ser más nuevo que la copia."""
+    estado = estado_actual()
+    if isinstance(error, NoEncontradoError) and estado is not None and estado.copias:
+        return DatoNoEnCopiaError(", ".join(sorted(estado.copias)))
+    return error
+
+
 async def manejar_error_de_negocio(request: Request, exc: Exception) -> JSONResponse:
     if not isinstance(exc, SigafError):   # solo se registra para SigafError
         return await manejar_error_inesperado(request, exc)
+    exc = segun_la_copia(exc)
     t = traduccion_de(exc)
     if t.estado >= 500:
         # Al log va el tipo y el texto original (para depurar); al cliente, no.

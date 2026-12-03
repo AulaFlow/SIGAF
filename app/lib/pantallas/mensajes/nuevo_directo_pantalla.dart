@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../repositorios/mensajes_repositorio.dart';
 import '../../widgets/estado.dart';
 import '../examenes/comun_examenes.dart';
+import '../../widgets/aviso_copia.dart';
 
 class NuevoDirectoPantalla extends StatefulWidget {
   final bool profesor;
@@ -45,14 +46,17 @@ class _NuevoDirectoState extends State<NuevoDirectoPantalla> {
       Navigator.pop(context, conversacion);
     } catch (e) {
       if (!mounted) return;
-      avisar(context, '$e', error: true);
+      avisar(context, textoDeError(e), error: true);
     } finally {
       if (mounted) setState(() => abriendo = false);
     }
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      ConAvisoCopia(child: _pantalla(context));
+
+  Widget _pantalla(BuildContext context) {
     return Scaffold(
       backgroundColor: fondo,
       appBar: AppBar(
@@ -67,7 +71,7 @@ class _NuevoDirectoState extends State<NuevoDirectoPantalla> {
             return const Center(child: CircularProgressIndicator());
           }
           if (snap.hasError) {
-            return MensajeError(texto: '${snap.error}', reintentar: recargar);
+            return MensajeError(texto: textoDeError(snap.error), reintentar: recargar);
           }
           final f = filtro.toLowerCase();
           final contactos = snap.data!
