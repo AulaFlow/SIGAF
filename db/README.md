@@ -4,8 +4,8 @@ Scripts SQL (esquema, fragmentación, replicación, triggers), MongoDB y `docker
 
 ## Orden de carga
 
-`01_tablas` → `02_indices` → `03_funciones_triggers` → `05_seguridad` → `06_credenciales` → `07_margen_entrega` → `08_permisos_admin` → `09_bitacora_acceso` → `10_examenes` → `11_asistencia_sin_fecha_futura` → `12_mensajeria` → `13_estado_copia`.
-`08_permisos_admin.sql` da a la API el permiso de `fn_datos_alumno` (D12); `10_examenes.sql` agrega los exámenes de archivo y de varias correctas (#7); `11_asistencia_sin_fecha_futura.sql` impide pasar lista con fecha futura (hora de México); `12_mensajeria.sql` guarda la pareja alumno–profesor de los directos y deja una sola conversación por grupo y por pareja (#7). `13_estado_copia.sql` le dice a la API qué tan al día está la copia de un fragmento (D20).
+`01_tablas` → `02_indices` → `03_funciones_triggers` → `05_seguridad` → `06_credenciales` → `07_margen_entrega` → `08_permisos_admin` → `09_bitacora_acceso` → `10_examenes` → `11_asistencia_sin_fecha_futura` → `12_mensajeria` → `13_estado_copia` → `14_decision_2pc`.
+`08_permisos_admin.sql` da a la API el permiso de `fn_datos_alumno` (D12); `10_examenes.sql` agrega los exámenes de archivo y de varias correctas (#7); `11_asistencia_sin_fecha_futura.sql` impide pasar lista con fecha futura (hora de México); `12_mensajeria.sql` guarda la pareja alumno–profesor de los directos y deja una sola conversación por grupo y por pareja (#7). `13_estado_copia.sql` le dice a la API qué tan al día está la copia de un fragmento (D20). `14_decision_2pc.sql` guarda la decisión del commit en dos fases (D20).
 `pruebas.sql` (P1–P15) y luego `pruebas_seguridad.sql` (S1–S11) se corren sobre una base recién cargada.
 
 ## Cuentas para probar el inicio de sesión (`pruebas.sql`, #11)
@@ -102,7 +102,8 @@ firma los de la Fedora y se los pasa por ssh sin `ca.key`.
   regresar (el slot permanente `copia_a`/`copia_b` guarda el WAL, hasta 2 GB por
   `max_slot_wal_keep_size`). Si se pasa de 2 GB hay que recrear la copia.
 - En el log de la copia aparece `pg_hba.conf rejects connection ... user "postgres"`: Patroni
-  intenta revisar el timeline del otro lado como `postgres`; no afecta a la replicación (ver D20).
+  intenta revisar el timeline del otro lado como `postgres`; no afecta a la replicación (ver D20;
+  lo resuelve el #64).
 - Sin `COMPOSE_FILE` en el `.env`, `docker compose up -d` levanta A y B completos en la máquina
   (la base del equipo): hay que poner la línea y volver a levantar.
 
@@ -112,12 +113,25 @@ firma los de la Fedora y se los pasa por ssh sin `ca.key`.
 baja a un alumno o profesor (`/admin/alumnos`, `/admin/profesores`), la API escribe en
 los dos fragmentos con **commit en dos fases** (`api/app/datos/enrutador.py`):
 
-1. `PREPARE TRANSACTION` en A y luego en B: cada uno promete que puede confirmar.
-2. Si los dos prometieron, `COMMIT PREPARED` en A y luego en B. Si no, `ROLLBACK` en B y luego en A.
+1. Registro de la decisión: el gid se inserta en `sigaf.decision_2pc` de A, dentro de la
+   transacción de A (`14_decision_2pc.sql`, D20). La fila existe si y solo si A confirmó.
+2. `PREPARE TRANSACTION` en A y luego en B: cada uno promete que puede confirmar.
+3. Si los dos prometieron, `COMMIT PREPARED` en A y luego en B. Si no, `ROLLBACK` en B y luego en A.
 
-Si la API se cae entre los dos pasos, al arrancar revisa `pg_prepared_xacts` (las que
-empiezan con `sigaf2pc-` y tienen más de 1 minuto): si A ya no la tiene, A confirmó y se
-confirma en B; si A la tiene, nadie confirmó y se revierte en las dos.
+Si la API se cae o la VPN se corta a la mitad, `recuperar_2pc` (al arrancar y **cada
+minuto**) revisa `pg_prepared_xacts` y decide con la fila: si está en A, se confirma en
+todos; si no está, nadie confirmó y se revierte en todos. Solo toca las de **su** API: el
+gid es `sigaf2pc-<SIGAF_API_ID>-…` (`mac`, `fedora`; `api` si no se configura). Si algún
+fragmento no responde, no toca nada y lo intenta al minuto siguiente.
+
+Con un fragmento caído, altas y cambios de usuarios responden 503
+`fragmento_no_disponible` y no se escribe en ninguno. Si la conexión se corta justo al
+confirmar A, responde 503 `confirmacion_pendiente`: en cuanto vuelva, queda en los dos
+fragmentos o en ninguno.
+
+Si una API se pierde para siempre, sus transacciones preparadas se quedan (bloquean esas
+filas de `usuario`). A mano, como `sigaf_dba`: si el gid está en `sigaf.decision_2pc` de A,
+`COMMIT PREPARED '<gid>'` en cada fragmento que la tenga; si no, `ROLLBACK PREPARED '<gid>'`.
 
 PostgreSQL necesita `max_prepared_transactions > 0` (ya va en `patroni/entrypoint.sh` para
 clusters nuevos). En un cluster que ya existe, una sola vez:
@@ -133,7 +147,6 @@ done
 
 Sin eso, el alta responde 500 con `prepared transactions are disabled` en el log de la API.
 
-Las réplicas necesitan un valor **igual o mayor** que el del primario. Si una réplica
-remota (pg-a3/pg-b3 en la Fedora) no está conectada por Tailscale cuando se reinicia el
-cluster, se queda con el valor viejo y deja de aplicar cambios hasta que se reinicie
-también (`patronictl restart <cluster> <nodo> --force` cuando vuelva la VPN).
+Las réplicas y las copias (D20) necesitan un valor **igual o mayor** que el del primario.
+Si una copia no está conectada por Tailscale cuando se cambia en el primario, deja de
+aplicar cambios hasta que se le pone el mismo valor y se reinicia.
