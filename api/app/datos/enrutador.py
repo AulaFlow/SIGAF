@@ -21,17 +21,23 @@ Un fragmento por máquina (D20, issue #27):
 
 Tablas replicadas (usuario) y commit en dos fases (2PC, issue #62):
     transaccion_global() abre una transacción en CADA fragmento y al final:
+        registro: inserta el gid en sigaf.decision_2pc de A, dentro de la transacción de A
         fase 1: PREPARE TRANSACTION en A y luego en B (cada uno promete que puede confirmar)
         fase 2: si los dos prometieron, COMMIT PREPARED en A y luego en B
     Si algo falla antes de la fase 2, ROLLBACK (PREPARED) en orden inverso: B y luego A.
-    Con ese orden, si la API se cae a la mitad, recuperar_2pc() sabe qué hacer con lo
-    que quedó preparado: si A ya no lo tiene, A ya confirmó -> se confirma el resto;
-    si A todavía lo tiene, nadie confirmó -> se revierte todo.
+    El commit de A es LA decisión: la fila de decision_2pc existe si y solo si A
+    confirmó (db/14). Si la API se cae o la VPN se corta a la mitad, recuperar_2pc()
+    decide con esa fila: si está en A -> se confirma en todos; si no está -> nadie
+    confirmó y se revierte en todos. (Antes se deducía de "A ya no la tiene
+    preparada", y fallaba si la conexión se cortaba justo después del PREPARE de B.)
+    Dos APIs (Mac y Fedora, D20): el gid lleva SIGAF_API_ID y cada API solo
+    recupera las suyas. Se revisa al arrancar y cada minuto (recuperar_cada()).
     Necesita max_prepared_transactions > 0 en PostgreSQL (db/patroni/entrypoint.sh).
 """
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import uuid
 from collections.abc import Callable, Iterator, Mapping
@@ -44,17 +50,34 @@ import psycopg
 from psycopg.rows import dict_row
 
 from ..config import Configuracion
-from ..dominio.excepciones import FragmentoNoDisponibleError
+from ..dominio.excepciones import (
+    ConfirmacionInciertaError,
+    FragmentoNoDisponibleError,
+    ServicioNoDisponibleError,
+)
 from ..dominio.personas import Persona
 from .disponibilidad import EstadoCopia, estado_actual
 from .errores import traducir_error_bd
-from .postgres import BaseDeDatos, FuenteDeConexiones, TransaccionGlobal
+from .postgres import (
+    SQL_SIN_LIMITE_AL_CONFIRMAR,
+    BaseDeDatos,
+    FuenteDeConexiones,
+    TransaccionGlobal,
+)
 
 T = TypeVar("T")
 log = logging.getLogger("sigaf.api")
 
 PREFIJO_2PC = "sigaf2pc-"                 # así recuperar_2pc() solo toca las nuestras
 ANTIGUEDAD_RECUPERAR = timedelta(minutes=1)   # una más nueva puede seguir en curso
+RECUPERAR_CADA_SEGUNDOS = 60
+SQL_REGISTRAR_DECISION = "INSERT INTO sigaf.decision_2pc (gid) VALUES (%s)"
+SQL_DECISIONES = "SELECT gid FROM sigaf.decision_2pc WHERE gid = ANY(%s)"
+# Las filas viejas ya no sirven, salvo las de un gid que siga preparado en algún lado.
+SQL_LIMPIAR_DECISIONES = (
+    "DELETE FROM sigaf.decision_2pc WHERE starts_with(gid, %s) "
+    "AND creada_en < now() - interval '1 hour' AND NOT (gid = ANY(%s))"
+)
 
 SQL_ESTADO_COPIA = "SELECT replicado_hasta, ultimo_contacto FROM sigaf.fn_estado_copia()"
 
@@ -242,16 +265,22 @@ class BaseDistribuida(BaseDeDatos):
                 resultados.extend(consulta(cur))
         return resultados
 
+    def prefijo_2pc(self) -> str:
+        """Prefijo de los gid de ESTA API: sigaf2pc-<SIGAF_API_ID>-"""
+        return f"{PREFIJO_2PC}{self._config.api_id}-"
+
     @contextmanager
     def transaccion_global(self, persona: Persona | None = None) -> Iterator[TransaccionGlobal]:
         """Commit en dos fases (2PC) sobre todos los fragmentos (ver el inicio del archivo)."""
-        gid = f"{PREFIJO_2PC}{uuid.uuid4().hex}"   # mismo id en A y en B
+        gid = f"{self.prefijo_2pc()}{uuid.uuid4().hex}"   # mismo id en A y en B
         nombres = self.enrutador.nombres()
         prestadas: list[tuple[FuenteDeConexiones, Any]] = []
         iniciadas: list[Any] = []                   # en orden: A, B
         cursores: dict[str, Any] = {}
+        en_curso: str | None = None                 # fragmento con el que se está hablando
         try:
             for nombre in nombres:
+                en_curso = nombre
                 pool = self.enrutador.pool_de_fragmento(nombre)
                 try:
                     conexion = pool.getconn()
@@ -263,14 +292,21 @@ class BaseDistribuida(BaseDeDatos):
                 iniciadas.append(conexion)
                 cursores[nombre] = conexion.cursor(row_factory=dict_row)
                 self._preparar_sesion(cursores[nombre], persona)
+            en_curso = None                         # el cuerpo usa cualquiera de los dos
             yield TransaccionGlobal(cursores, self.enrutador.fragmento_de)
-            for conexion in iniciadas:               # fase 1: A y luego B
+            en_curso = nombres[0]
+            cursores[nombres[0]].execute(SQL_REGISTRAR_DECISION, (gid,))   # ver db/14
+            for nombre, conexion in zip(nombres, iniciadas, strict=True):   # fase 1: A y B
+                en_curso = nombre
+                cursores[nombre].execute(SQL_SIN_LIMITE_AL_CONFIRMAR)
                 conexion.tpc_prepare()
         except psycopg.Error as error:
             self._revertir(iniciadas, gid)
             traducido = traducir_error_bd(error)
             if traducido is None:
                 raise
+            if type(traducido) is ServicioNoDisponibleError and en_curso is not None:
+                traducido = FragmentoNoDisponibleError(en_curso, escritura=True)
             raise traducido from error
         except BaseException:
             self._revertir(iniciadas, gid)
@@ -285,7 +321,7 @@ class BaseDistribuida(BaseDeDatos):
 
     @staticmethod
     def _revertir(iniciadas: list[Any], gid: str) -> None:
-        """B y luego A: así A es lo último en soltar la transacción (ver recuperar_2pc)."""
+        """B y luego A (ver recuperar_2pc)."""
         for conexion in reversed(iniciadas):
             try:
                 conexion.tpc_rollback()
@@ -295,9 +331,13 @@ class BaseDistribuida(BaseDeDatos):
     @staticmethod
     def _confirmar(iniciadas: list[Any], gid: str) -> None:
         primera, *resto = iniciadas
-        # Si falla la primera, no sabemos si confirmó: el error sube (500) y
-        # recuperar_2pc() deja todo igual en A y en B.
-        primera.tpc_commit()
+        try:
+            primera.tpc_commit()
+        except psycopg.Error as error:
+            # No sabemos si A confirmó. recuperar_2pc() lo deja igual en todos: con la
+            # fila de decision_2pc en A se confirma, sin ella se revierte.
+            log.exception("2PC %s: no se sabe si A confirmó; lo resuelve recuperar_2pc", gid)
+            raise ConfirmacionInciertaError() from error
         for conexion in resto:
             try:
                 conexion.tpc_commit()
@@ -307,29 +347,43 @@ class BaseDistribuida(BaseDeDatos):
                               gid)
 
     def recuperar_2pc(self, ahora: datetime | None = None) -> dict[str, int]:
-        """Termina las transacciones 2PC que quedaron preparadas (la API se cayó a la mitad).
+        """Termina las transacciones 2PC de ESTA API que quedaron preparadas.
 
-        Regla (por el orden de transaccion_global): si el primer fragmento ya no la
-        tiene, ya confirmó -> se confirma en los demás. Si la tiene, nadie confirmó ->
-        se revierte en todos. Solo toca las de SIGAF con más de un minuto.
+        Regla: si el gid está en sigaf.decision_2pc del primer fragmento, A confirmó
+        -> se confirma en los demás; si no está, nadie confirmó -> se revierte en
+        todos. Solo toca las de esta API (prefijo con SIGAF_API_ID) con más de un
+        minuto. Si algún fragmento no responde, no toca nada: lo intenta la próxima vez.
         """
         limite = (ahora or datetime.now(UTC)) - ANTIGUEDAD_RECUPERAR
+        prefijo = self.prefijo_2pc()
         nombres = self.enrutador.nombres()
         conexiones: dict[str, tuple[FuenteDeConexiones, Any]] = {}
+        propias: set[str] = set()                    # todas las de esta API, de cualquier edad
         pendientes: dict[str, dict[str, Any]] = {}   # gid -> {fragmento: xid}
         resultado = {"confirmadas": 0, "revertidas": 0}
         try:
             for nombre in nombres:
                 pool = self.enrutador.pool_de_fragmento(nombre)
-                conexion = pool.getconn()
+                try:
+                    conexion = pool.getconn()
+                except psycopg.OperationalError:
+                    log.warning("2PC: el fragmento %s no responde; se recupera después", nombre)
+                    return resultado
                 conexiones[nombre] = (pool, conexion)
                 for xid in conexion.tpc_recover():
-                    if (xid.gtrid.startswith(PREFIJO_2PC) and xid.prepared is not None
-                            and xid.prepared < limite
+                    if not (xid.gtrid.startswith(prefijo)
                             and xid.database == self._config.db_nombre):
+                        continue
+                    propias.add(xid.gtrid)
+                    if xid.prepared is not None and xid.prepared < limite:
                         pendientes.setdefault(xid.gtrid, {})[nombre] = xid
+            primera = conexiones[nombres[0]][1]
+            with primera.cursor() as cur:
+                cur.execute(SQL_DECISIONES, (list(pendientes),))
+                decididas = {fila[0] for fila in cur.fetchall()}
+            primera.rollback()                        # solo fue lectura
             for gid, donde in pendientes.items():
-                confirmar = nombres[0] not in donde
+                confirmar = gid in decididas
                 orden = nombres if confirmar else list(reversed(nombres))
                 for nombre in orden:
                     if nombre in donde:
@@ -341,11 +395,27 @@ class BaseDistribuida(BaseDeDatos):
                 clave = "confirmadas" if confirmar else "revertidas"
                 resultado[clave] += 1
                 log.warning("2PC %s: %s en %s", gid, clave, ", ".join(sorted(donde)))
+            with primera.cursor() as cur:
+                cur.execute(SQL_LIMPIAR_DECISIONES, (prefijo, list(propias)))
+            primera.commit()
         finally:
             for pool, conexion in conexiones.values():
                 pool.putconn(conexion)
         return resultado
 
+
+async def recuperar_cada(base: BaseDeDatos, segundos: float = RECUPERAR_CADA_SEGUNDOS) -> None:
+    """Corre recuperar_2pc() cada minuto: lo que dejó un corte se resuelve solo al
+    volver la conexión, sin reiniciar la API. Un error se anota y se sigue."""
+    recuperar = getattr(base, "recuperar_2pc", None)
+    if recuperar is None:                       # una sola base: no hay 2PC
+        return
+    while True:
+        await asyncio.sleep(segundos)
+        try:
+            await asyncio.to_thread(recuperar)
+        except Exception:
+            log.exception("No se pudieron revisar las transacciones 2PC pendientes")
 
 def crear_base_distribuida(
     config: Configuracion,

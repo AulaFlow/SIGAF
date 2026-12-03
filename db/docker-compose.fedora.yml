@@ -93,6 +93,7 @@ services:
     environment:
       SIGAF_DB_PORT: "5434"
       SIGAF_FRAGMENTO_LOCAL: B
+      SIGAF_API_ID: fedora
       SIGAF_DB_COPIAS: "A=haproxy:5436"
     depends_on: !override
       certificados: { condition: service_completed_successfully }

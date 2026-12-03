@@ -286,12 +286,22 @@ def test_conexion_perdida_a_media_consulta_es_servicio_no_disponible(sqlstate):
 
 
 def test_otro_error_operacional_no_se_disfraza():
+    class SinCandado(psycopg.OperationalError):
+        @property
+        def sqlstate(self) -> str | None:   # type: ignore[override]
+            return "55P03"                    # lock_not_available
+
+    assert traducir_error_bd(SinCandado("could not obtain lock")) is None
+
+
+def test_statement_timeout_vencido_es_503():
     class Cancelada(psycopg.OperationalError):
         @property
         def sqlstate(self) -> str | None:   # type: ignore[override]
-            return "57014"                    # query_canceled
+            return "57014"                    # query_canceled (statement_timeout)
 
-    assert traducir_error_bd(Cancelada("canceling statement")) is None
+    traducido = traducir_error_bd(Cancelada("canceling statement due to statement timeout"))
+    assert type(traducido) is ServicioNoDisponibleError
 
 
 ENTORNO = {

@@ -84,6 +84,7 @@ services:
   api:
     environment:
       SIGAF_FRAGMENTO_LOCAL: A
+      SIGAF_API_ID: mac
       SIGAF_DB_COPIAS: "B=haproxy:5437"
 
 volumes:

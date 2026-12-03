@@ -32,6 +32,7 @@ from fastapi.responses import JSONResponse
 from .datos.disponibilidad import estado_actual
 from .dominio.excepciones import (
     CalificacionInvalidaError,
+    ConfirmacionInciertaError,
     CredencialesInvalidasError,
     DatoInvalidoError,
     DatoNoEnCopiaError,
@@ -78,6 +79,8 @@ TRADUCCIONES: dict[type[SigafError], Traduccion] = {
     # D20: el mensaje dice qué fragmento no responde y qué pasó con la petición; es
     # lo que la app le muestra a la persona (no trae hosts ni SQL).
     DatoNoEnCopiaError: Traduccion(status.HTTP_503_SERVICE_UNAVAILABLE, "dato_no_en_copia"),
+    ConfirmacionInciertaError: Traduccion(status.HTTP_503_SERVICE_UNAVAILABLE,
+                                          "confirmacion_pendiente"),
     FragmentoNoDisponibleError: Traduccion(status.HTTP_503_SERVICE_UNAVAILABLE,
                                            "fragmento_no_disponible"),
     # El mensaje original dice qué base falló (detalle interno): se manda uno fijo.

@@ -68,6 +68,19 @@ class FragmentoNoDisponibleError(ServicioNoDisponibleError):
         self.fragmento = fragmento
 
 
+class ConfirmacionInciertaError(ServicioNoDisponibleError):
+    """Se cortó la conexión justo al confirmar un 2PC en el primer fragmento (D20).
+
+    No se sabe todavía si quedó guardado: recuperar_2pc() lo deja igual en todos
+    los fragmentos (guardado en todos o en ninguno) en cuanto vuelva la conexión.
+    """
+
+    def __init__(self) -> None:
+        super().__init__("Se perdió la conexión al guardar el cambio. En cuanto vuelva "
+                         "queda guardado en los dos fragmentos o en ninguno; revisa "
+                         "antes de repetirlo")
+
+
 class DatoNoEnCopiaError(FragmentoNoDisponibleError):
     """Se leyó de la copia porque el fragmento no responde, y el dato no estaba.
 

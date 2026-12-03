@@ -51,7 +51,7 @@ def test_alumno_autenticado_queda_en_la_sesion(bd, pool):
 def test_profesor_no_pone_alumno_sesion(bd, pool):
     with bd.transaccion(Profesor(1, "p@sigaf.test", profesor_id=3)):
         pass
-    nombres = [p[0] for _, p in pool.conexion.cursor_falso.ejecutadas]
+    nombres = [p[0] for _, p in pool.conexion.cursor_falso.ejecutadas if p]
     assert "sigaf.alumno_sesion" not in nombres
 
 

@@ -32,6 +32,14 @@ from .errores import traducir_error_bd
 T = TypeVar("T")
 
 
+# Antes de COMMIT o PREPARE TRANSACTION se quita el statement_timeout (D20). Si se
+# venciera mientras PostgreSQL espera a la réplica síncrona, cancelaría la espera y
+# el commit quedaría hecho SOLO en el primario, y la API lo vería como éxito: eso
+# rompe CP (D5). Un corte de red en ese momento lo detectan keepalives y
+# tcp_user_timeout (config.py); con la réplica local caída, se espera, como siempre.
+SQL_SIN_LIMITE_AL_CONFIRMAR = "SELECT set_config('statement_timeout', '0', true)"
+
+
 class FuenteDeConexiones(Protocol):
     """Lo único que BaseDeDatos necesita de un pool (en pruebas, uno falso)."""
 
@@ -103,6 +111,8 @@ class BaseDeDatos:
             "search_path": "sigaf, public",
             "sigaf.llave_datos": self._config.llave_datos,
             "sigaf.llave_seudonimo": self._config.llave_seudonimo,
+            # Una sentencia que tarda más (p. ej. la VPN se cortó) se cancela: 503 (D20).
+            "statement_timeout": f"{self._config.db_statement_timeout}s",
         }
         if persona is not None:
             variables.update(persona.variables_de_sesion())
@@ -136,6 +146,7 @@ class BaseDeDatos:
             with conexion.cursor(row_factory=dict_row) as cur:   # filas como dict
                 self._preparar_sesion(cur, persona)
                 yield cur
+                cur.execute(SQL_SIN_LIMITE_AL_CONFIRMAR)
         except psycopg.Error as error:
             conexion.rollback()
             traducido = traducir_error_bd(error)

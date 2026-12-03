@@ -19,6 +19,7 @@ from pydantic import ValidationError
 from app.datos import enrutador as modulo_enrutador
 from app.datos.enrutador import (
     PREFIJO_2PC,
+    SQL_REGISTRAR_DECISION,
     BaseDistribuida,
     Enrutador,
     armar_fragmentos,
@@ -26,6 +27,7 @@ from app.datos.enrutador import (
 )
 from app.datos.postgres import UNICA, TransaccionGlobal
 from app.dominio.excepciones import (
+    ConfirmacionInciertaError,
     NoEncontradoError,
     RegistroDuplicadoError,
     ReglaDeNegocioError,
@@ -112,8 +114,11 @@ def test_transaccion_global_prepara_y_confirma_en_orden_a_y_b():
     assert pool_a.conexion.tpc == ["begin", "prepare", "commit"]
     assert pool_b.conexion.tpc == ["begin", "prepare", "commit"]
     assert pool_a.conexion.gid == pool_b.conexion.gid and pool_a.conexion.gid.startswith(
-        PREFIJO_2PC)
-    assert _sql(pool_a) == [("SELECT 'a'", ())] and _sql(pool_b) == [("SELECT 'b'", ())]
+        PREFIJO_2PC + "api-")
+    gid = pool_a.conexion.gid
+    # A guarda la decisión en su propia transacción (db/14, D20); B no.
+    assert _sql(pool_a) == [("SELECT 'a'", ()), (SQL_REGISTRAR_DECISION, (gid,))]
+    assert _sql(pool_b) == [("SELECT 'b'", ())]
     assert (pool_a.devueltas, pool_b.devueltas) == (1, 1)
     assert pool_a.conexion.cursor_falso.cerrado
 
@@ -170,10 +175,10 @@ def test_si_falla_begin_en_b_se_revierte_a_y_se_regresan_las_dos():
     assert (pool_a.devueltas, pool_b.devueltas) == (1, 1)
 
 
-def test_si_falla_el_commit_de_a_el_resultado_es_incierto_y_sube():
+def test_si_falla_el_commit_de_a_el_resultado_es_incierto_y_es_503():
     bd, pool_a, pool_b = _distribuida()
     pool_a.conexion.falla_en["commit"] = ErrorBD("08006")
-    with pytest.raises(ErrorBD):
+    with pytest.raises(ConfirmacionInciertaError, match="en los dos fragmentos o en ninguno"):
         with bd.transaccion_global(ADMIN):
             pass
     assert pool_b.conexion.tpc == ["begin", "prepare"]   # B queda preparada para recuperar
@@ -214,11 +219,15 @@ def _xid(gid: str, prepared: datetime = HACE_RATO, database: str = "postgres"):
     return SimpleNamespace(gtrid=gid, prepared=prepared, database=database)
 
 
+MIO = PREFIJO_2PC + "api-"     # prefijo de esta API (SIGAF_API_ID por defecto: api)
+
+
 def test_recuperar_confirma_en_b_si_a_ya_confirmo():
     bd, pool_a, pool_b = _distribuida()
-    pool_b.conexion.preparadas = [_xid(PREFIJO_2PC + "1")]
+    pool_b.conexion.preparadas = [_xid(MIO + "1")]
+    _responder(pool_a, [(MIO + "1",)])                  # la fila de decision_2pc está en A
     assert bd.recuperar_2pc(AHORA) == {"confirmadas": 1, "revertidas": 0}
-    assert pool_b.conexion.tpc == [f"commit:{PREFIJO_2PC}1"]
+    assert pool_b.conexion.tpc == [f"commit:{MIO}1"]
     assert (pool_a.devueltas, pool_b.devueltas) == (1, 1)
 
 
@@ -227,8 +236,8 @@ def test_recuperar_revierte_en_los_dos_si_a_todavia_la_tiene():
     orden: list[str] = []
     pool_a.conexion.tpc_rollback = lambda xid=None: orden.append("A")
     pool_b.conexion.tpc_rollback = lambda xid=None: orden.append("B")
-    pool_a.conexion.preparadas = [_xid(PREFIJO_2PC + "2")]
-    pool_b.conexion.preparadas = [_xid(PREFIJO_2PC + "2")]
+    pool_a.conexion.preparadas = [_xid(MIO + "2")]
+    pool_b.conexion.preparadas = [_xid(MIO + "2")]
     assert bd.recuperar_2pc(AHORA) == {"confirmadas": 0, "revertidas": 1}
     assert orden == ["B", "A"]
 
@@ -237,9 +246,10 @@ def test_recuperar_ignora_ajenas_recientes_y_de_otra_base():
     bd, pool_a, pool_b = _distribuida()
     pool_b.conexion.preparadas = [
         _xid("otra-app-1"),                                   # no es de SIGAF
-        _xid(PREFIJO_2PC + "3", prepared=AHORA),              # puede seguir en curso
-        _xid(PREFIJO_2PC + "4", database="otra"),             # otra base del servidor
-        _xid(PREFIJO_2PC + "5", prepared=None),
+        _xid(MIO + "3", prepared=AHORA),                      # puede seguir en curso
+        _xid(MIO + "4", database="otra"),                     # otra base del servidor
+        _xid(MIO + "5", prepared=None),
+        _xid(PREFIJO_2PC + "fedora-6"),                       # de la otra API (D20)
     ]
     assert bd.recuperar_2pc(AHORA) == {"confirmadas": 0, "revertidas": 0}
     assert pool_b.conexion.tpc == []
@@ -270,7 +280,7 @@ def test_al_arrancar_se_revisan_las_2pc_y_un_error_no_tumba_la_api(monkeypatch, 
 
 
 def test_el_modulo_documenta_la_regla_de_recuperacion():
-    assert "si A ya no lo tiene" in modulo_enrutador.__doc__
+    assert "si está en A -> se confirma en todos" in modulo_enrutador.__doc__
 
 
 # =============================================================== servicio: alumnos
@@ -291,6 +301,7 @@ def test_alta_de_alumno_escribe_usuario_en_a_y_b_y_el_alumno_en_su_fragmento():
     assert _sql(pool_a) == [
         (repo.SQL_CENTRO_DE_CARRERA, (3,)),
         (repo.SQL_COPIAR_USUARIO, (1_000_000_050, "nuevo@sigaf.test", hash_, "alumno")),
+        (SQL_REGISTRAR_DECISION, (pool_a.conexion.gid,)),
     ]
     assert pool_a.conexion.tpc == pool_b.conexion.tpc == ["begin", "prepare", "commit"]
 

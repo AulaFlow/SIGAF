@@ -11,6 +11,7 @@ privilegio) y SIEMPRE con TLS: decisión del equipo, también en desarrollo.
 from __future__ import annotations
 
 import os
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
@@ -23,6 +24,15 @@ JWT_MINUTOS_DEFECTO = 60              # vida del token de sesión (issue #11)
 JWT_MINUTOS_MIN, JWT_MINUTOS_MAX = 5, 1440
 SSLMODES_PERMITIDOS = ("require", "verify-ca", "verify-full")   # nunca disable/allow/prefer
 DB_TIMEOUT_DEFECTO = 3   # segundos: detectar rápido que un fragmento no responde (D20)
+DB_STATEMENT_TIMEOUT_DEFECTO = 10   # segundos que puede tardar una sentencia (D20)
+# Si la VPN se corta a media transacción (incluso en el PREPARE), el socket no se
+# entera solo: keepalives revisa una conexión quieta (5 s + 3 intentos cada 2 s) y
+# tcp_user_timeout corta si lo enviado no se confirma en 10 s. Así da 503 y no se cuelga.
+TCP_USER_TIMEOUT_MS = 10_000
+KEEPALIVES = {"keepalives": 1, "keepalives_idle": 5, "keepalives_interval": 2,
+              "keepalives_count": 3}
+API_ID_DEFECTO = "api"
+PATRON_API_ID = re.compile(r"[a-z0-9]{1,20}")
 
 
 class ConfiguracionError(RuntimeError):
@@ -49,6 +59,8 @@ class Configuracion:
     db_timeout: int = DB_TIMEOUT_DEFECTO      # conectar y esperar al pool, en segundos
     fragmento_local: str | None = None        # login, catálogos y bitácora de accesos
     copias: tuple[tuple[str, str, int], ...] = ()   # (fragmento, host, puerto) de cada copia
+    db_statement_timeout: int = DB_STATEMENT_TIMEOUT_DEFECTO   # segundos (statement_timeout)
+    api_id: str = API_ID_DEFECTO             # va en el gid del 2PC: cada API recupera las suyas
 
     @property
     def dsn(self) -> str:
@@ -64,6 +76,8 @@ class Configuracion:
             sslmode=self.db_sslmode,
             application_name="sigaf_api",
             connect_timeout=self.db_timeout,
+            tcp_user_timeout=TCP_USER_TIMEOUT_MS,
+            **KEEPALIVES,
             **extra,
         )
 
@@ -123,6 +137,10 @@ class Configuracion:
                                "SIGAF_DB_TIMEOUT", 1, 30),
             fragmento_local=_fragmento(leer("SIGAF_FRAGMENTO_LOCAL"), "SIGAF_FRAGMENTO_LOCAL"),
             copias=_copias(leer("SIGAF_DB_COPIAS")),
+            db_statement_timeout=_entero(
+                leer("SIGAF_DB_STATEMENT_TIMEOUT", str(DB_STATEMENT_TIMEOUT_DEFECTO)),
+                "SIGAF_DB_STATEMENT_TIMEOUT", 1, 300),
+            api_id=_api_id(leer("SIGAF_API_ID", API_ID_DEFECTO)),
         )
 
 
@@ -134,6 +152,13 @@ def _entero(texto: str, nombre: str, minimo: int, maximo: int) -> int:
     if not minimo <= valor <= maximo:
         raise ConfiguracionError(f"{nombre} debe estar entre {minimo} y {maximo}")
     return valor
+
+
+def _api_id(texto: str) -> str:
+    """Nombre corto de esta API (mac, fedora...): minúsculas y dígitos, hasta 20."""
+    if not PATRON_API_ID.fullmatch(texto):
+        raise ConfiguracionError("SIGAF_API_ID debe ser de 1 a 20 minúsculas o dígitos")
+    return texto
 
 
 def _fragmento(texto: str, nombre: str) -> str | None:

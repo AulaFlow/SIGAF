@@ -27,9 +27,10 @@ SQLSTATE_NO_ENCONTRADO = "P0002"
 SQLSTATE_UNICO = "23505"                     # unique_violation
 SQLSTATE_LLAVE_FORANEA = "23503"             # foreign_key_violation (#62)
 SQLSTATE_CHECK = "23514"                     # check_violation
-# Se cortó la conexión o el servidor se está apagando (p. ej. el fragmento se cayó a
-# media consulta, D20): 08xxx = connection_exception, 57P0x = admin/crash shutdown.
-PREFIJOS_SIN_CONEXION = ("08", "57P01", "57P02", "57P03")
+# Se cortó la conexión, el servidor se está apagando o la sentencia pasó de
+# statement_timeout (p. ej. el fragmento se cayó o la VPN se cortó a media consulta,
+# D20): 08xxx = connection_exception, 57P0x = admin/crash shutdown, 57014 = cancelada.
+PREFIJOS_SIN_CONEXION = ("08", "57P01", "57P02", "57P03", "57014")
 
 
 def _sqlstate(error: psycopg.Error) -> str | None:
