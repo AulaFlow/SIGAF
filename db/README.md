@@ -107,6 +107,37 @@ firma los de la Fedora y se los pasa por ssh sin `ca.key`.
 - Sin `COMPOSE_FILE` en el `.env`, `docker compose up -d` levanta A y B completos en la máquina
   (la base del equipo): hay que poner la línea y volver a levantar.
 
+## Usuario `sigaf_rewind` de Patroni (#64)
+
+Después de un failover, Patroni revisa desde cada réplica al líder nuevo para saber si
+el nodo viejo quedó en otra línea de tiempo (`remove_data_directory_on_diverged_timelines`).
+Antes lo hacía como superusuario `postgres` por red y `pg_hba` lo rechazaba: el nodo viejo
+se quedaba atorado (`Replica running` sin `streaming`) hasta un `patronictl reinit` a mano
+y, con CP estricto, el fragmento no aceptaba escrituras mientras tanto.
+
+Ahora usa `sigaf_rewind`: solo `LOGIN`, solo lectura, solo la base `postgres`, solo desde la
+red de Docker y con TLS. No tiene permisos de `pg_rewind` porque no lo usamos
+(`use_pg_rewind: false`). En una base nueva lo crea `post_bootstrap.sh`. En un cluster que
+ya existe, una sola vez:
+
+```bash
+cd db
+# 1. Agrega a db/.env una contraseña nueva (sin comillas ni espacios):
+#    SIGAF_PASS_REWIND=...
+# 2. Crea el usuario en el primario de A y de B (la contraseña no queda en el log)
+bash rewind/crear_usuario.sh
+# 3. Recrea los nodos uno por uno, réplica primero, para que Patroni lo use.
+#    Revisa `patronictl list` entre cada uno: Leader + Sync Standby en streaming.
+docker compose up -d --no-deps pg-a2      # o el que sea réplica de A
+docker compose up -d --no-deps pg-a1
+docker compose up -d --no-deps pg-b2      # o el que sea réplica de B
+docker compose up -d --no-deps pg-b1
+```
+
+Al recrear el primario hay un failover corto y la réplica pasa a ser líder; el nodo
+recreado vuelve solo como réplica. Para comprobarlo: en el log de las réplicas ya no
+sale `pg_hba.conf rejects connection ... user "postgres"`.
+
 ## Commit en dos fases para las tablas replicadas (#62)
 
 `usuario` está completa en A y en B. Cuando el administrador da de alta, edita o da de

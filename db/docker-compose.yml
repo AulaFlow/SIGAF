@@ -33,6 +33,8 @@ x-nodo: &nodo
     SIGAF_PASS_API: ${SIGAF_PASS_API:?falta en .env}
     SIGAF_PASS_ETL: ${SIGAF_PASS_ETL:?falta en .env}
     SIGAF_PASS_RESPALDO: ${SIGAF_PASS_RESPALDO:?falta en .env}
+    # Usuario con que Patroni revisa al líder tras un failover (#64)
+    SIGAF_PASS_REWIND: ${SIGAF_PASS_REWIND:?falta en .env}
   depends_on:
     etcd: { condition: service_started }
     certificados: { condition: service_completed_successfully }
