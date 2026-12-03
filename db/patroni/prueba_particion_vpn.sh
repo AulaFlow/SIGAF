@@ -1,156 +1,150 @@
 #!/usr/bin/env bash
 # =====================================================================
-# SIGAF · prueba de partición de la VPN (issue #27, D18)
+# SIGAF · prueba de partición de la VPN con un fragmento por máquina
+# (issue #27, D20). Se corta la VPN apagando Tailscale en la Fedora.
 #
-# Complementa prueba_particion.sh (que parte la red DENTRO de la Mac con
-# "docker network disconnect"): aquí se corta la VPN entre la Mac y la
-# Fedora (tailscale down en la Fedora) y se revisa que:
-#   1. pg-a3 y pg-b3 NO se promueven (nofailover): no hay dos primarios.
-#   2. La Mac sigue: escribe en A y la API responde (las remotas son nosync).
-#   3. Al volver la VPN, pg-a3 y pg-b3 alcanzan al primario solas y traen lo
-#      que se escribió durante el corte (cero pérdida).
+#   cd db && bash patroni/prueba_particion_vpn.sh todo [segundos]   (en la Mac)
 #
-# Se corre en las dos computadoras; primero en la Mac, que se queda esperando
-# el corte y lo detecta sola:
-#   Mac:     cd db && bash patroni/prueba_particion_vpn.sh mac
-#   Fedora:  cd db && bash patroni/prueba_particion_vpn.sh fedora [segundos]   (90 por omisión)
+# "todo" lanza por ssh la parte de la Fedora (que corta la VPN, prueba su
+# lado y la vuelve a levantar sola) y al mismo tiempo corre la de la Mac.
+# También se pueden correr por separado, cada una en su máquina:
+#   Fedora: bash patroni/prueba_particion_vpn.sh fedora [segundos]
+#   Mac:    bash patroni/prueba_particion_vpn.sh mac [segundos]
 #
-# Necesita COMPOSE_FILE con docker-compose.vpn.yml en db/.env (ver db/README.md)
-# y, en la Fedora, ser operador de Tailscale (tailscale down/up sin sudo).
-# Compatible con el bash 3.2 de macOS.
+# Qué se espera (D20):
+#   1. Cada máquina sigue escribiendo SU fragmento (réplica síncrona local).
+#   2. Leer en la API un dato del otro fragmento que está en la copia:
+#      200 con X-SIGAF-Origen: copia y la hora de la última replicación.
+#   3. Leer algo que no está en la copia: 503 dato_no_en_copia (no 404).
+#   4. Escribir en el otro fragmento: 503 fragmento_no_disponible.
+#   5. Las copias nunca se promueven (standby cluster).
+#   6. Al volver la VPN, cada copia se pone al día sola (slot permanente):
+#      lo que se escribió durante el corte llega, sin pérdida.
+# Necesita, en la Fedora, ser operador de Tailscale (tailscale down/up sin
+# sudo) y el alias ssh "fedora" en la Mac. Compatible con el bash 3.2 de macOS.
 # =====================================================================
 set -euo pipefail
-export MSYS_NO_PATHCONV=1
 cd "$(dirname "$0")/.."
 
-MARCA="durante la partición VPN"
-# Cuenta de desarrollo de pruebas.sql (db/README.md): solo para ver que la API responde.
-LOGIN='{"correo":"alumno1@sigaf.test","contrasena":"sigaf-dev-NO-PRODUCCION"}'
+MODO="${1:-}"
+SEG="${2:-90}"
+EVIDENCIA_FEDORA="proyectofinal/sigaf-evidencias/27_d20"   # relativo al $HOME de la Fedora
+REMOTO_DB="cd ~/proyectofinal/wt-d20/db && COMPOSE_FILE=docker-compose.yml:docker-compose.fedora.yml"
+
+case "$MODO" in
+    mac|todo) export COMPOSE_FILE=docker-compose.yml:docker-compose.mac.yml
+              LOCAL=a; REMOTO=B; COPIA=pg-b-copia; MAQUINA=mac ;;
+    fedora)   export COMPOSE_FILE=docker-compose.yml:docker-compose.fedora.yml
+              LOCAL=b; REMOTO=A; COPIA=pg-a-copia; MAQUINA=fedora ;;
+    *) echo "Uso: $0 todo|mac|fedora [segundos]"; exit 1 ;;
+esac
+FALLO=0
+ESCRITAS=0
 
 lista() { docker compose exec -T "$1" patronictl -c /etc/patroni.yml list -f tsv 2>/dev/null; }
-sql() { docker compose exec -T -u postgres "$1" psql -U postgres -d postgres -Atq -v ON_ERROR_STOP=1 -c "$2"; }
+sql() { docker compose exec -T -u postgres "$1" psql -d postgres -Atq -v ON_ERROR_STOP=1 -c "$2"; }
 ahora() { date +%T; }
-# ¿El nodo $2 aparece en streaming en la lista que da $1?
-en_streaming() { lista "$1" | awk -F'\t' -v n="$2" '$2==n && $5=="streaming" {ok=1} END {exit !ok}'; }
-miembros() { lista "$1" | awk -F'\t' 'NR>1 {printf "   %-6s %-22s %-13s %-10s TL %s\n", $2, $3, $4, $5, $6}'; }
-marcas() {
-    if [ "$(sql "$1" "SELECT to_regclass('public.prueba_caida') IS NOT NULL")" = "t" ]; then
-        sql "$1" "SELECT count(*) FROM public.prueba_caida WHERE momento = '$MARCA'"
-    else
-        echo 0
-    fi
+lider() { lista "pg-${LOCAL}1" | awk -F'\t' '$4=="Leader" {print $2}'; }
+copia_en() { lista "$COPIA" | awk -F'\t' 'NR>1 {print $4" "$5}'; }   # rol y estado
+sonda() { docker compose exec -T api python - "$REMOTO" "$1" < patroni/sonda_api.py; }
+remoto_sql() { ssh fedora "$REMOTO_DB docker compose exec -T -u postgres $1 psql -d postgres -Atqc \"$2\""; }
+
+preparar() {
+    PRIMARIO="$(lider)"
+    sql "$PRIMARIO" "CREATE TABLE IF NOT EXISTS public.prueba_particion_vpn (
+        id serial PRIMARY KEY, maquina text, momento text, guardada_en timestamptz DEFAULT now())"
+    echo "   $(ahora) primario local: $PRIMARIO; copia de $REMOTO: $(copia_en)"
+}
+
+# Durante el corte: escribe el fragmento local cada 10 s y revisa la copia.
+durante() {
+    local inicio=$SECONDS fin=$((SECONDS + $1)) sondeo=0
+    while [ $SECONDS -lt $fin ]; do
+        if docker compose exec -T -u postgres "$PRIMARIO" timeout 10 psql -d postgres -Atq -c \
+            "INSERT INTO public.prueba_particion_vpn (maquina, momento) VALUES ('$MAQUINA', 'durante el corte')" \
+            >/dev/null 2>&1; then
+            ESCRITAS=$((ESCRITAS + 1))
+            echo "   $(ahora) ✔ escritura $ESCRITAS en el fragmento local confirmada"
+        else
+            echo "   $(ahora) ✘ no se pudo escribir en el fragmento local"; FALLO=1
+        fi
+        echo "   $(ahora)   copia de $REMOTO: $(copia_en)"
+        case "$(copia_en)" in "Standby Leader "*) ;; *) echo "   ✘ la copia cambió de rol"; FALLO=1 ;; esac
+        if [ $sondeo = 0 ] && [ $((SECONDS - inicio)) -ge 15 ]; then
+            sondeo=1; echo "   $(ahora) API de esta máquina, con $REMOTO caído:"
+            sonda caido || FALLO=1
+        fi
+        sleep 10
+    done
+}
+
+esperar_streaming() {
+    local i
+    for i in $(seq 1 60); do
+        [ "$(copia_en)" = "Standby Leader streaming" ] && return 0
+        sleep 3
+    done
+    return 1
 }
 
 fedora() {
-    local SEG="${1:-90}" ANTES DESPUES INICIO VUELVE TARDO PROMOVIDO=0 n r t
     command -v tailscale >/dev/null || { echo "Falta tailscale"; exit 1; }
-
-    echo "== 0. Antes del corte"
-    miembros pg-a3; miembros pg-b3
-    for n in pg-a3 pg-b3; do
-        en_streaming "$n" "$n" || { echo "   ✘ $n no está en streaming; arregla eso antes de la prueba"; exit 1; }
-    done
-    ANTES="$(marcas pg-a3)"
-    echo "   Filas '$MARCA' en pg-a3: $ANTES"
-
-    echo
-    echo "== 1. $(ahora) Corto la VPN (tailscale down) por $SEG s"
-    # Pase lo que pase, la VPN regresa al salir del script.
-    trap 'tailscale up >/dev/null 2>&1 || true' EXIT
+    echo "== 0. Antes del corte (Fedora)"; preparar
+    sleep 5                                    # que la sesión ssh que lanzó esto se cierre
+    echo "== 1. $(ahora) tailscale down por $SEG s"
     tailscale down
-    INICIO=$(date +%s)
-    for t in $(seq 10 10 "$SEG"); do
-        sleep 10
-        for n in pg-a3 pg-b3; do
-            r="$(sql "$n" "SELECT pg_is_in_recovery()" 2>/dev/null || echo '?')"
-            [ "$r" = "t" ] || PROMOVIDO=1
-            printf "   %3s s  %s  réplica (solo lectura): %s\n" "$t" "$n" "$r"
-        done
-    done
-    if [ "$PROMOVIDO" = 0 ]; then
-        echo "   ✔ pg-a3 y pg-b3 siguieron como réplicas todo el corte: no hubo dos primarios."
-    else
-        echo "   ✘ alguna réplica remota dejó de estar en recuperación"
-    fi
-
-    echo
-    echo "== 2. $(ahora) Regresa la VPN (tailscale up)"
+    durante "$SEG"
+    echo "== 2. $(ahora) tailscale up"
     tailscale up
-    trap - EXIT
-    VUELVE=$(date +%s)
-    for _ in $(seq 1 180); do
-        if en_streaming pg-a3 pg-a3 && en_streaming pg-b3 pg-b3; then break; fi
-        sleep 1
-    done
-    TARDO=$(( $(date +%s) - VUELVE ))
-    miembros pg-a3; miembros pg-b3
-    if en_streaming pg-a3 pg-a3 && en_streaming pg-b3 pg-b3; then
-        echo "   ✔ pg-a3 y pg-b3 de vuelta en streaming en $TARDO s."
-    else
-        echo "   ✘ no volvieron a streaming en 180 s"; exit 1
-    fi
-
-    echo
-    echo "== 3. ¿Llegó lo que la Mac escribió durante el corte?"
-    DESPUES="$(marcas pg-a3)"
-    if [ "$DESPUES" -gt "$ANTES" ]; then
-        echo "   ✔ Sí: pg-a3 tiene $DESPUES fila(s) '$MARCA' (antes $ANTES). Cero pérdida."
-    else
-        echo "   ✘ pg-a3 sigue con $DESPUES fila(s): ¿corrió el modo mac?"
-    fi
-    echo
-    echo "RESULTADO: corte de $(( VUELVE - INICIO )) s, réplicas remotas sin promoverse, de vuelta en $TARDO s, filas del corte: $ANTES -> $DESPUES."
+    if esperar_streaming; then echo "   $(ahora) ✔ copia de A de vuelta en streaming"
+    else echo "   ✘ la copia de A no volvió a streaming"; FALLO=1; fi
+    echo "RESULTADO (Fedora): $ESCRITAS escrituras en B durante el corte; fallos=$FALLO"
 }
 
 mac() {
-    local IP_FEDORA LIDER n c
-    IP_FEDORA="$(docker compose exec -T haproxy printenv SIGAF_IP_FEDORA 2>/dev/null | tr -d '\r')"
-    [ -n "$IP_FEDORA" ] || { echo "No encuentro SIGAF_IP_FEDORA en haproxy: ¿COMPOSE_FILE con docker-compose.vpn.yml?"; exit 1; }
-
-    echo "== 0. $(ahora) Esperando el corte de la VPN (corre el modo fedora en la Fedora)..."
-    while nc -z -w2 "$IP_FEDORA" 8008 >/dev/null 2>&1; do sleep 1; done
-    echo "   $(ahora) La Fedora ya no responde por la VPN."
-
-    echo
-    echo "== 1. Espero 25 s (ttl de Patroni = 20 s) y veo los fragmentos desde la Mac"
-    sleep 25
-    echo "   Fragmento A:"; miembros pg-a1
-    echo "   Fragmento B:"; miembros pg-b1
-
-    echo
-    echo "== 2. ¿La Mac sigue escribiendo en A?"
-    LIDER="$(lista pg-a1 | awk -F'\t' '$4=="Leader" && $5=="running" {print $2}')"
-    [ -n "$LIDER" ] || { echo "   ✘ A no tiene primario"; exit 1; }
-    sql "$LIDER" "CREATE TABLE IF NOT EXISTS public.prueba_caida (
-                    id serial PRIMARY KEY, momento text, nota numeric(4,2),
-                    guardada_en timestamptz DEFAULT now())"
-    sql "$LIDER" "INSERT INTO public.prueba_caida (momento, nota) VALUES ('$MARCA', 8.5)"
-    echo "   ✔ $(ahora) Escrito en $LIDER (primario de A) sin la réplica remota."
-
-    echo
-    echo "== 3. ¿La API responde? (login: lee y escribe en A)"
-    for n in 1 2 3; do
-        c="$(curl -s -o /dev/null -w '%{http_code}' -m 5 -H 'Content-Type: application/json' -d "$LOGIN" http://localhost:8000/auth/login || true)"
-        echo "   $(ahora) login -> $c"
-        sleep 1
-    done
-
-    echo
-    echo "== 4. Esperando a que regrese la Fedora..."
-    until nc -z -w2 "$IP_FEDORA" 8008 >/dev/null 2>&1; do sleep 1; done
-    echo "   $(ahora) La Fedora responde otra vez."
-    for _ in $(seq 1 180); do
-        if en_streaming pg-a1 pg-a3 && en_streaming pg-b1 pg-b3; then break; fi
-        sleep 1
-    done
-    echo "   Fragmento A:"; miembros pg-a1
-    echo "   Fragmento B:"; miembros pg-b1
-    echo
-    echo "RESULTADO (Mac): durante el corte A siguió escribiendo y la API respondió; pg-a3 y pg-b3 de vuelta."
+    local i
+    echo "== 0. Antes del corte (Mac)"; preparar
+    echo "   $(ahora) esperando el corte (la copia de B deja de estar en streaming)..."
+    for i in $(seq 1 30); do
+        [ "$(copia_en)" != "Standby Leader streaming" ] && break; sleep 2; done
+    echo "== 1. $(ahora) corte detectado: copia de B $(copia_en)"
+    durante $((SEG - 15))
+    echo "== 2. $(ahora) esperando que vuelva la VPN y la copia de B se ponga al día"
+    if esperar_streaming; then echo "   $(ahora) ✔ copia de B de vuelta en streaming"
+    else echo "   ✘ la copia de B no volvió a streaming"; FALLO=1; fi
+    echo "RESULTADO (Mac): $ESCRITAS escrituras en A durante el corte; fallos=$FALLO"
 }
 
-case "${1:-}" in
-    fedora) fedora "${2:-90}" ;;
-    mac)    mac ;;
-    *)      echo "Uso: bash patroni/prueba_particion_vpn.sh mac | fedora [segundos]"; exit 1 ;;
+# Al final, desde la Mac: lo escrito durante el corte en cada fragmento llegó a su copia.
+verificar() {
+    local a b ca cb i
+    echo "== 3. $(ahora) ¿Llegó todo a las copias? (cero pérdida)"
+    for i in $(seq 1 20); do
+        a="$(sql "$(lider)" "SELECT count(*) FROM public.prueba_particion_vpn WHERE maquina='mac'")"
+        ca="$(remoto_sql pg-a-copia "SELECT count(*) FROM public.prueba_particion_vpn WHERE maquina='mac'")"
+        b="$(remoto_sql pg-b1 "SELECT count(*) FROM public.prueba_particion_vpn WHERE maquina='fedora'")"
+        cb="$(sql pg-b-copia "SELECT count(*) FROM public.prueba_particion_vpn WHERE maquina='fedora'")"
+        [ "$a" = "$ca" ] && [ "$b" = "$cb" ] && break
+        sleep 3
+    done
+    echo "   A (Mac): $a filas escritas por la Mac; copia de A (Fedora): $ca"
+    echo "   B (Fedora): $b filas escritas por la Fedora; copia de B (Mac): $cb"
+    if [ "$a" = "$ca" ] && [ "$b" = "$cb" ]; then echo "   ✔ Cero pérdida: las dos copias tienen todo"
+    else echo "   ✘ Alguna copia no está al día"; FALLO=1; fi
+    echo "   API de la Mac con todo arriba:"; sonda arriba || FALLO=1
+}
+
+case "$MODO" in
+    fedora) fedora ;;
+    mac) mac; verificar ;;
+    todo)
+        ssh fedora "mkdir -p ~/$EVIDENCIA_FEDORA && cd ~/proyectofinal/wt-d20/db && nohup bash patroni/prueba_particion_vpn.sh fedora $SEG > ~/$EVIDENCIA_FEDORA/particion_fedora.log 2>&1 < /dev/null &"
+        mac
+        verificar
+        echo; echo "== Lo que vio la Fedora (su log):"
+        ssh fedora "cat ~/$EVIDENCIA_FEDORA/particion_fedora.log"
+        if ssh fedora "grep -q 'fallos=[1-9]' ~/$EVIDENCIA_FEDORA/particion_fedora.log"; then FALLO=1; fi
+        ;;
 esac
+echo; [ $FALLO = 0 ] && echo "PRUEBA OK" || echo "PRUEBA CON FALLOS"
+exit $FALLO
