@@ -6,6 +6,7 @@ Se arranca con la fábrica (lee la configuración del entorno al crear la app):
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 
@@ -15,7 +16,8 @@ from psycopg_pool import ConnectionPool
 from pymongo import MongoClient
 
 from .config import Configuracion
-from .datos.enrutador import crear_base_distribuida
+from .datos.disponibilidad import ENCABEZADOS_EXPUESTOS, middleware_disponibilidad
+from .datos.enrutador import crear_base_distribuida, recuperar_cada
 from .datos.mongo import crear_cliente_mongo
 from .datos.postgres import crear_pool
 from .errores_http import registrar_manejadores
@@ -44,10 +46,18 @@ def crear_app(
         app.state.mongo_db = mongo[config.mongo_db]
         abiertos.append(mongo)
         try:
-            # Lee directorio_fragmento y abre un pool por fragmento (issue #6).
-            app.state.bd, nuevos = crear_base_distribuida(config, pool, fabrica_pool, abrir)
+            # Lee directorio_fragmento y abre un pool por fragmento (issue #6) y por
+            # copia (D20). Esos NO esperan: si la otra máquina no responde, la API
+            # arranca igual con su fragmento local y lee lo demás de la copia.
+            app.state.bd, nuevos = crear_base_distribuida(
+                config, pool, fabrica_pool, lambda otro: otro.open(wait=False))
             abiertos.extend(nuevos)
-            yield
+            # 2PC a medias por un corte: se resuelve solo cada minuto (D20).
+            recuperacion = asyncio.create_task(recuperar_cada(app.state.bd))
+            try:
+                yield
+            finally:
+                recuperacion.cancel()
         finally:
             for abierto in abiertos:
                 abierto.close()
@@ -62,7 +72,12 @@ def crear_app(
         allow_credentials=False,                # el token va en el encabezado Authorization
         allow_methods=["GET", "POST", "PUT", "PATCH"],
         allow_headers=["Authorization", "Content-Type"],
+        # Para que la app web pueda leer "este dato viene de la copia" (D20).
+        expose_headers=list(ENCABEZADOS_EXPUESTOS),
     )
+    # Lectura o escritura y si se leyó de una copia (D20). Se registra después de
+    # CORS para quedar por dentro: así los encabezados de CORS cubren también los suyos.
+    app.middleware("http")(middleware_disponibilidad)
 
     @app.get("/health")
     def health() -> dict:

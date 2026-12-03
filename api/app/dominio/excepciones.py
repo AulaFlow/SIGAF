@@ -52,6 +52,47 @@ class ServicioNoDisponibleError(SigafError):
     """Una base de la que depende la operación no responde (p. ej. MongoDB)."""
 
 
+class FragmentoNoDisponibleError(ServicioNoDisponibleError):
+    """Un fragmento de PostgreSQL no responde (D20, issue #27).
+
+    Escrituras: siempre este error; nunca se escribe en la copia ni se guarda
+    para después (CP). Lecturas: solo si tampoco hay copia de ese fragmento.
+    """
+
+    def __init__(self, fragmento: str, escritura: bool) -> None:
+        if escritura:
+            mensaje = f"El fragmento {fragmento} no está disponible; no se puede escribir"
+        else:
+            mensaje = f"El fragmento {fragmento} no está disponible y su copia tampoco responde"
+        super().__init__(mensaje)
+        self.fragmento = fragmento
+
+
+class ConfirmacionInciertaError(ServicioNoDisponibleError):
+    """Se cortó la conexión justo al confirmar un 2PC en el primer fragmento (D20).
+
+    No se sabe todavía si quedó guardado: recuperar_2pc() lo deja igual en todos
+    los fragmentos (guardado en todos o en ninguno) en cuanto vuelva la conexión.
+    """
+
+    def __init__(self) -> None:
+        super().__init__("Se perdió la conexión al guardar el cambio. En cuanto vuelva "
+                         "queda guardado en los dos fragmentos o en ninguno; revisa "
+                         "antes de repetirlo")
+
+
+class DatoNoEnCopiaError(FragmentoNoDisponibleError):
+    """Se leyó de la copia porque el fragmento no responde, y el dato no estaba.
+
+    No es 404: el dato podría existir en el fragmento y ser más nuevo que la copia.
+    """
+
+    def __init__(self, fragmento: str) -> None:
+        SigafError.__init__(
+            self, f"El fragmento {fragmento} no está disponible y el dato no está en la copia")
+        self.fragmento = fragmento
+
+
 class CredencialesInvalidasError(SigafError):
     """Correo o contraseña incorrectos (issue #11).
 

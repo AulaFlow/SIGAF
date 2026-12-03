@@ -5,6 +5,7 @@ import '../../repositorios/examenes_repositorio.dart';
 import '../../servicios/archivos.dart';
 import 'comun_examenes.dart';
 import 'selector_archivo.dart';
+import '../../widgets/aviso_copia.dart';
 
 const maxPreguntas = 50;
 const minOpciones = 2;
@@ -199,7 +200,7 @@ class _CrearExamenState extends State<CrearExamenPantalla> {
       Navigator.pop(context, true);
     } catch (e) {
       if (!mounted) return;
-      avisar(context, '$e', error: true);
+      avisar(context, textoDeError(e), error: true);
     } finally {
       if (mounted) setState(() => enviando = false);
     }
@@ -337,7 +338,10 @@ class _CrearExamenState extends State<CrearExamenPantalla> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      ConAvisoCopia(child: _pantalla(context));
+
+  Widget _pantalla(BuildContext context) {
     return Scaffold(
       backgroundColor: fondo,
       appBar: AppBar(

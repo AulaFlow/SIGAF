@@ -5,6 +5,7 @@ import '../../repositorios/examenes_repositorio.dart';
 import '../../widgets/estado.dart';
 import 'comun_examenes.dart';
 import 'examen_alumno_pantalla.dart';
+import '../../widgets/aviso_copia.dart';
 
 class ExamenesAlumnoPantalla extends StatefulWidget {
   const ExamenesAlumnoPantalla({super.key});
@@ -135,7 +136,10 @@ class _ExamenesAlumnoState extends State<ExamenesAlumnoPantalla> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      ConAvisoCopia(child: _pantalla(context));
+
+  Widget _pantalla(BuildContext context) {
     return FutureBuilder<List<Json>>(
       future: futuro,
       builder: (context, snap) {
@@ -143,7 +147,7 @@ class _ExamenesAlumnoState extends State<ExamenesAlumnoPantalla> {
           return const Center(child: CircularProgressIndicator());
         }
         if (snap.hasError) {
-          return MensajeError(texto: '${snap.error}', reintentar: recargar);
+          return MensajeError(texto: textoDeError(snap.error), reintentar: recargar);
         }
         final examenes = [
           for (final p in [0, 1, 2])

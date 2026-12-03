@@ -4,8 +4,8 @@ Scripts SQL (esquema, fragmentación, replicación, triggers), MongoDB y `docker
 
 ## Orden de carga
 
-`01_tablas` → `02_indices` → `03_funciones_triggers` → `05_seguridad` → `06_credenciales` → `07_margen_entrega` → `08_permisos_admin` → `09_bitacora_acceso` → `10_examenes` → `11_asistencia_sin_fecha_futura` → `12_mensajeria`.
-`08_permisos_admin.sql` da a la API el permiso de `fn_datos_alumno` (D12); `10_examenes.sql` agrega los exámenes de archivo y de varias correctas (#7); `11_asistencia_sin_fecha_futura.sql` impide pasar lista con fecha futura (hora de México); `12_mensajeria.sql` guarda la pareja alumno–profesor de los directos y deja una sola conversación por grupo y por pareja (#7).
+`01_tablas` → `02_indices` → `03_funciones_triggers` → `05_seguridad` → `06_credenciales` → `07_margen_entrega` → `08_permisos_admin` → `09_bitacora_acceso` → `10_examenes` → `11_asistencia_sin_fecha_futura` → `12_mensajeria` → `13_estado_copia` → `14_decision_2pc`.
+`08_permisos_admin.sql` da a la API el permiso de `fn_datos_alumno` (D12); `10_examenes.sql` agrega los exámenes de archivo y de varias correctas (#7); `11_asistencia_sin_fecha_futura.sql` impide pasar lista con fecha futura (hora de México); `12_mensajeria.sql` guarda la pareja alumno–profesor de los directos y deja una sola conversación por grupo y por pareja (#7). `13_estado_copia.sql` le dice a la API qué tan al día está la copia de un fragmento (D20). `14_decision_2pc.sql` guarda la decisión del commit en dos fases (D20).
 `pruebas.sql` (P1–P15) y luego `pruebas_seguridad.sql` (S1–S11) se corren sobre una base recién cargada.
 
 ## Cuentas para probar el inicio de sesión (`pruebas.sql`, #11)
@@ -50,75 +50,62 @@ Decisión de negocio de Ricardo, 23 nov 2026. Cada tarea tiene `margen_tardia` (
 - `v_pendientes_alumno` trae `cierre_entrega`: una tarea sigue pendiente hasta límite + margen (consulta C2).
 - `07` es re-ejecutable y no edita 01 ni 03.
 
-## Nodo remoto en Fedora por la VPN (#27, D18)
+## Un fragmento completo por máquina (#27, D20)
 
-`pg-a3` y `pg-b3` son réplicas de A y B en la laptop Fedora, unidas por Tailscale.
-Todo lo de la VPN vive en `docker-compose.vpn.yml`, que se pone encima de
-`docker-compose.yml` **solo en la Mac y en la Fedora**; los demás siguen usando
-`docker compose up -d` sin VPN ni variables extra.
-Nunca se promueven (`nofailover`) ni son síncronas (`nosync`). HAProxy de la Mac
-las usa solo en los puertos de réplica (5433 y 5435).
+Cada máquina tiene **un fragmento completo** (primario + réplica síncrona, su propio
+etcd) y una **copia de solo lectura** del otro fragmento (standby cluster de Patroni):
 
-| Dónde | Qué publica (solo en la IP de la VPN) |
+| Máquina | Fragmento (CP) | Copia del otro (asíncrona) | `COMPOSE_FILE` en `db/.env` |
+|---|---|---|---|
+| Mac | A: `pg-a1` + `pg-a2` | `pg-b-copia` (de B) | `docker-compose.yml:docker-compose.mac.yml` |
+| Fedora | B: `pg-b1` + `pg-b2` | `pg-a-copia` (de A) | `docker-compose.yml:docker-compose.fedora.yml` |
+
+Los demás del equipo siguen con `docker compose up -d` (A y B en una PC, sin VPN):
+`docker-compose.yml` no cambió. Las capas `docker-compose.mac.yml` y
+`docker-compose.fedora.yml` apagan el fragmento que no va (perfil `otra-maquina`),
+agregan la copia y cambian el HAProxy (`haproxy.mac.cfg` / `haproxy.fedora.cfg`).
+
+**Puertos de HAProxy, iguales en las dos máquinas** (en `127.0.0.1` y en la IP de la VPN):
+5432/5433 = A primario/réplica, 5434/5435 = B primario/réplica, 5436 = copia de A
+(Fedora), 5437 = copia de B (Mac). El fragmento de la otra máquina se alcanza por su
+HAProxy, por la VPN. En la Fedora no se publica `127.0.0.1:5432/5433` (los usa el
+PostgreSQL del sistema).
+
+**Cómo se comporta la API** (`api/app/datos/disponibilidad.py`):
+- Si un fragmento no responde en `SIGAF_DB_TIMEOUT` s (3 por defecto) y la petición es
+  de lectura (GET), lee de la copia y lo marca: `X-SIGAF-Origen: copia`,
+  `X-SIGAF-Fragmento-Copia`, `X-SIGAF-Replicado-Hasta` y `X-SIGAF-Ultimo-Contacto`
+  (de `sigaf.fn_estado_copia`, `13_estado_copia.sql`). La app muestra una barra
+  amarilla con eso.
+- Si el dato no está en la copia: **503** `dato_no_en_copia` (no 404: podría existir en el fragmento).
+- Escribir en un fragmento que no responde: **503** `fragmento_no_disponible`. Nunca
+  se escribe en la copia ni se encola.
+- Escrituras en los dos fragmentos (2PC, #62): todo o nada; si uno no responde, 503.
+
+**Configurar** (`db/.env` de cada máquina): `SIGAF_IP_MAC`, `SIGAF_IP_FEDORA` (de
+`tailscale ip -4`) y `COMPOSE_FILE` según la tabla. Certificados: la CA vive solo en
+la Mac; desde la Mac, `bash patroni/certificados_fedora.sh <IP de la Fedora> fedora`
+firma los de la Fedora y se los pasa por ssh sin `ca.key`.
+
+| Para… | Comando (en `db/`, en cada máquina) |
 |---|---|
-| Mac | etcd `2379` (TLS mutuo); pg-a1 `6432`, pg-a2 `6433`, pg-b1 `6434`, pg-b2 `6435`; HAProxy `5432-5435` (D19) |
-| Fedora | pg-a3 `5432` + REST `8008`; pg-b3 `5433` + REST `8009` |
-
-1. En los dos `db/.env`: `SIGAF_IP_MAC` y `SIGAF_IP_FEDORA` (IPs de Tailscale) y
-   `COMPOSE_FILE=docker-compose.yml:docker-compose.vpn.yml`, para que todos los
-   `docker compose` (también `prueba_caida.sh`) usen los dos archivos.
-   **Sin esa línea, un `docker compose up -d` en la Mac recrea los nodos solo con
-   la base**: dejan de anunciarse por la VPN, etcd deja de publicarse y la réplica
-   de Fedora se desconecta. Revisa con
-   `docker compose config --no-interpolate --services`: deben salir `pg-a3` y `pg-b3`.
-2. En la Mac, `docker compose up -d --build`: como falta `pg-b3.crt`, el servicio
-   `certificados` regenera los certificados con la IP de la VPN en el SAN (la CA
-   se conserva) y crea los de etcd, pg-a3 y pg-b3.
-3. Copiar a Fedora **solo** `ca.crt`, `pg-a3.*` y `pg-b3.*` del volumen `sigaf_certs`
-   (por la VPN o USB), meterlos en el volumen `sigaf_certs` de Fedora y borrar la copia.
-   `ca.key` nunca sale de la Mac.
-4. En Fedora: `docker compose --profile remoto up -d --build pg-a3 pg-b3`.
-5. `docker compose exec pg-a1 patronictl list`: 3 miembros por fragmento, el remoto
-   con `nofailover` y como réplica.
-
-En la Mac, PostgreSQL ve todo con origen `192.168.77.1` (Docker Desktop), así que
-la regla `/32` de `pg_hba` no filtra ahí; ver el hallazgo en D18.
-
-Si cambia una IP de la VPN: actualizar los `.env`, borrar `pg-b3.crt` del volumen
-de la Mac y repetir desde el paso 2.
-
-### Uso diario de `docker-compose.vpn.yml`
-
-`docker-compose.vpn.yml` no es un compose completo: es una capa que Docker
-**combina** con `docker-compose.yml` (lo que repite, lo reemplaza o lo suma).
-Agrega las IPs de la VPN, los puertos publicados solo en Tailscale, `pg-a3`/`pg-b3`
-y `haproxy.vpn.cfg`. Por eso nunca se usa solo.
-
-**Configurar una vez** (Mac y Fedora): en `db/.env` quitar el `#` de las tres
-líneas del final de `.env.example` (`SIGAF_IP_MAC`, `SIGAF_IP_FEDORA`,
-`COMPOSE_FILE`) y poner las IPs de `tailscale ip -4`.
-
-| Para… | En la Mac | En la Fedora |
-|---|---|---|
-| Levantar | `tailscale status` (VPN arriba) y `docker compose up -d --build` | `tailscale status` y `docker compose --profile remoto up -d --build pg-a3 pg-b3` |
-| Revisar que sí usa la VPN | `docker compose config --no-interpolate --services` muestra `pg-a3` y `pg-b3` (sin `--no-interpolate` no salen, porque son del perfil `remoto`) | igual |
-| Ver el clúster | `docker compose exec pg-a1 patronictl list` (3 miembros por fragmento) | `docker compose logs -f pg-a3` |
-| Prueba de caída | `bash patroni/prueba_caida.sh` (toma `COMPOSE_FILE` del `.env`) | — |
-| Apagar | `docker compose down` (**nunca** `-v`: borra la CA y los datos) | `docker compose --profile remoto down` |
-
-Sin `COMPOSE_FILE` en el `.env`, hay que escribir los dos archivos cada vez:
-`docker compose -f docker-compose.yml -f docker-compose.vpn.yml up -d`.
+| Levantar | `tailscale status` y `docker compose up -d --build` |
+| Ver el fragmento | Mac `docker compose exec pg-a1 patronictl list` · Fedora `docker compose exec pg-b1 patronictl list` |
+| Ver la copia | Mac `docker compose exec pg-b-copia patronictl list` · Fedora `docker compose exec pg-a-copia patronictl list` (debe decir `Standby Leader` y `streaming`) |
+| Prueba de caída | Mac `bash patroni/prueba_caida.sh` · Fedora `bash patroni/prueba_caida.sh b` |
+| Prueba de partición de la VPN | En la Mac: `bash patroni/prueba_particion_vpn.sh todo 90` |
+| Apagar | `docker compose down` (**nunca** `-v`: borra la CA y los datos) |
 
 **Problemas comunes**
-
-- `falta en .env (IP de la Mac en la VPN)`: el `.env` tiene `COMPOSE_FILE` pero no las IPs.
-- `cannot assign requested address` al levantar: Tailscale está apagado o cambió la IP;
-  `tailscale up` y revisar `tailscale ip -4` contra el `.env`.
-- `pg-a3`/`pg-b3` no aparecen en `patronictl list`: en la Mac falta `COMPOSE_FILE` (los
-  nodos se recrearon sin la capa de la VPN) o la ACL de Tailscale no deja pasar 2379/6432-6435.
-- **Volver a la base sin VPN** (por ejemplo, si Tailscale falla en la demo): comentar
-  `COMPOSE_FILE` en `db/.env` y `docker compose up -d`. Los nodos de la Mac se recrean sin
-  anunciarse por la VPN; Fedora queda fuera hasta volver a activarla.
+- `cannot assign requested address`: Tailscale apagado o cambió la IP (`tailscale ip -4` contra el `.env`).
+- La copia dice `running` y no `streaming`: la otra máquina o la VPN no responden; vuelve sola al
+  regresar (el slot permanente `copia_a`/`copia_b` guarda el WAL, hasta 2 GB por
+  `max_slot_wal_keep_size`). Si se pasa de 2 GB hay que recrear la copia.
+- En el log de la copia aparece `pg_hba.conf rejects connection ... user "postgres"`: Patroni
+  intenta revisar el timeline del otro lado como `postgres`; no afecta a la replicación (ver D20;
+  lo resuelve el #64).
+- Sin `COMPOSE_FILE` en el `.env`, `docker compose up -d` levanta A y B completos en la máquina
+  (la base del equipo): hay que poner la línea y volver a levantar.
 
 ## Usuario `sigaf_rewind` de Patroni (#64)
 
@@ -157,12 +144,25 @@ sale `pg_hba.conf rejects connection ... user "postgres"`.
 baja a un alumno o profesor (`/admin/alumnos`, `/admin/profesores`), la API escribe en
 los dos fragmentos con **commit en dos fases** (`api/app/datos/enrutador.py`):
 
-1. `PREPARE TRANSACTION` en A y luego en B: cada uno promete que puede confirmar.
-2. Si los dos prometieron, `COMMIT PREPARED` en A y luego en B. Si no, `ROLLBACK` en B y luego en A.
+1. Registro de la decisión: el gid se inserta en `sigaf.decision_2pc` de A, dentro de la
+   transacción de A (`14_decision_2pc.sql`, D20). La fila existe si y solo si A confirmó.
+2. `PREPARE TRANSACTION` en A y luego en B: cada uno promete que puede confirmar.
+3. Si los dos prometieron, `COMMIT PREPARED` en A y luego en B. Si no, `ROLLBACK` en B y luego en A.
 
-Si la API se cae entre los dos pasos, al arrancar revisa `pg_prepared_xacts` (las que
-empiezan con `sigaf2pc-` y tienen más de 1 minuto): si A ya no la tiene, A confirmó y se
-confirma en B; si A la tiene, nadie confirmó y se revierte en las dos.
+Si la API se cae o la VPN se corta a la mitad, `recuperar_2pc` (al arrancar y **cada
+minuto**) revisa `pg_prepared_xacts` y decide con la fila: si está en A, se confirma en
+todos; si no está, nadie confirmó y se revierte en todos. Solo toca las de **su** API: el
+gid es `sigaf2pc-<SIGAF_API_ID>-…` (`mac`, `fedora`; `api` si no se configura). Si algún
+fragmento no responde, no toca nada y lo intenta al minuto siguiente.
+
+Con un fragmento caído, altas y cambios de usuarios responden 503
+`fragmento_no_disponible` y no se escribe en ninguno. Si la conexión se corta justo al
+confirmar A, responde 503 `confirmacion_pendiente`: en cuanto vuelva, queda en los dos
+fragmentos o en ninguno.
+
+Si una API se pierde para siempre, sus transacciones preparadas se quedan (bloquean esas
+filas de `usuario`). A mano, como `sigaf_dba`: si el gid está en `sigaf.decision_2pc` de A,
+`COMMIT PREPARED '<gid>'` en cada fragmento que la tenga; si no, `ROLLBACK PREPARED '<gid>'`.
 
 PostgreSQL necesita `max_prepared_transactions > 0` (ya va en `patroni/entrypoint.sh` para
 clusters nuevos). En un cluster que ya existe, una sola vez:
@@ -178,7 +178,6 @@ done
 
 Sin eso, el alta responde 500 con `prepared transactions are disabled` en el log de la API.
 
-Las réplicas necesitan un valor **igual o mayor** que el del primario. Si una réplica
-remota (pg-a3/pg-b3 en la Fedora) no está conectada por Tailscale cuando se reinicia el
-cluster, se queda con el valor viejo y deja de aplicar cambios hasta que se reinicie
-también (`patronictl restart <cluster> <nodo> --force` cuando vuelva la VPN).
+Las réplicas y las copias (D20) necesitan un valor **igual o mayor** que el del primario.
+Si una copia no está conectada por Tailscale cuando se cambia en el primario, deja de
+aplicar cambios hasta que se le pone el mismo valor y se reinicia.
