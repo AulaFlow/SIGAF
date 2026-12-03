@@ -14,6 +14,17 @@ ETCD="${SIGAF_ETCD:-etcd:2379}"
 NOFAILOVER="${SIGAF_NOFAILOVER:-false}"
 NOSYNC="${SIGAF_NOSYNC:-false}"
 HBA_VPN=""
+# Usuario con que las réplicas revisan al líder tras un failover (#64). Sin la
+# variable, Patroni usa al superusuario por red y pg_hba lo rechaza: el nodo
+# viejo no se recupera solo y hay que hacer patronictl reinit a mano.
+REWIND_AUTH=""
+if [ -n "${SIGAF_PASS_REWIND:-}" ]; then
+    REWIND_AUTH="    rewind:
+      username: sigaf_rewind
+      password: \"${SIGAF_PASS_REWIND}\"
+      sslmode: verify-full
+      sslrootcert: /run/certs/ca.crt"
+fi
 if [ -n "${SIGAF_IP_FEDORA:-}" ]; then
     HBA_VPN="- hostssl replication sigaf_replicador ${SIGAF_IP_FEDORA}/32 scram-sha-256"
 fi
@@ -90,6 +101,7 @@ postgresql:
       password: "${SIGAF_PASS_REPL}"
       sslmode: verify-full
       sslrootcert: /run/certs/ca.crt
+${REWIND_AUTH}
   parameters:
     unix_socket_directories: /var/run/postgresql
     ssl: "on"
@@ -116,6 +128,9 @@ postgresql:
     - hostssl all sigaf_dba 0.0.0.0/0 scram-sha-256
     # Respaldos (issue #26): solo desde la red de Docker/LAN y solo con TLS
     - hostssl all sigaf_respaldo 192.168.77.0/24 scram-sha-256
+    # Patroni de las réplicas revisa al líder tras un failover (#64): solo
+    # la base postgres, solo la red de Docker y solo con TLS
+    - hostssl postgres sigaf_rewind 192.168.77.0/24 scram-sha-256
     - hostnossl all all 0.0.0.0/0 reject
     - host all all 0.0.0.0/0 reject
 YAML

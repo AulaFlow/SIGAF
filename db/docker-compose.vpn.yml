@@ -61,6 +61,7 @@ services:
     environment:
       SIGAF_PASS_SUPER: ${SIGAF_PASS_SUPER:?falta en .env}
       SIGAF_PASS_REPL: ${SIGAF_PASS_REPL:?falta en .env}
+      SIGAF_PASS_REWIND: ${SIGAF_PASS_REWIND:?falta en .env}
       SIGAF_IP_FEDORA: ${SIGAF_IP_FEDORA:?falta en .env}
       NODO: pg-a3
       FRAGMENTO: a
@@ -82,6 +83,7 @@ services:
     environment:
       SIGAF_PASS_SUPER: ${SIGAF_PASS_SUPER:?falta en .env}
       SIGAF_PASS_REPL: ${SIGAF_PASS_REPL:?falta en .env}
+      SIGAF_PASS_REWIND: ${SIGAF_PASS_REWIND:?falta en .env}
       SIGAF_IP_FEDORA: ${SIGAF_IP_FEDORA:?falta en .env}
       NODO: pg-b3
       FRAGMENTO: b
