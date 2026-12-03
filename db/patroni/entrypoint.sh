@@ -1,21 +1,33 @@
 #!/bin/bash
 # Arranca un nodo: prepara certificados y datos, escribe la config de Patroni
 # y lanza Patroni como usuario postgres. Variables: NODO, FRAGMENTO, contraseñas.
-# Nodo remoto por la VPN (issue #27, D18), todas opcionales:
-#   SIGAF_PG_CONNECT   IP:puerto de la VPN con que otros nodos replican de este
-#   SIGAF_API_CONNECT  IP:puerto de la VPN del REST de Patroni (lo revisa HAProxy)
-#   SIGAF_ETCD         dónde está etcd (en Fedora: IP de la Mac en la VPN)
-#   SIGAF_NOFAILOVER / SIGAF_NOSYNC  true en la réplica remota
-#   SIGAF_IP_FEDORA    única IP de la VPN de la que se acepta replicación
+# Un fragmento por máquina (D20, issue #27), todas opcionales:
+#   SIGAF_STANDBY_DE    IP:puerto del primario de otra máquina. Si está, el
+#                       clúster nace como "standby cluster": copia de solo
+#                       lectura que replica de ese primario y nunca se promueve
+#                       sola. Lo usan las copias cruzadas (pg-a-copia, pg-b-copia)
+#                       y, una sola vez, la migración de B a la Fedora.
+#   SIGAF_STANDBY_SLOT  slot del primario remoto que usa esa copia
+#   SIGAF_SLOT_COPIA    slot permanente que este clúster guarda para la copia
+#                       de la otra máquina (al volver la VPN se pone al día sola)
+# Solo cuentan al crear el clúster en etcd; después se cambian con
+# "patronictl edit-config" (ver db/README.md).
 set -euo pipefail
-PG_CONNECT="${SIGAF_PG_CONNECT:-$NODO:5432}"
-API_CONNECT="${SIGAF_API_CONNECT:-$NODO:8008}"
-ETCD="${SIGAF_ETCD:-etcd:2379}"
-NOFAILOVER="${SIGAF_NOFAILOVER:-false}"
-NOSYNC="${SIGAF_NOSYNC:-false}"
-HBA_VPN=""
-if [ -n "${SIGAF_IP_FEDORA:-}" ]; then
-    HBA_VPN="- hostssl replication sigaf_replicador ${SIGAF_IP_FEDORA}/32 scram-sha-256"
+STANDBY=""
+if [ -n "${SIGAF_STANDBY_DE:-}" ]; then
+    STANDBY="standby_cluster:
+      host: ${SIGAF_STANDBY_DE%:*}
+      port: ${SIGAF_STANDBY_DE##*:}
+      create_replica_methods: [basebackup]"
+    if [ -n "${SIGAF_STANDBY_SLOT:-}" ]; then
+        STANDBY="$STANDBY
+      primary_slot_name: ${SIGAF_STANDBY_SLOT}"
+    fi
+fi
+SLOTS=""
+if [ -n "${SIGAF_SLOT_COPIA:-}" ]; then
+    SLOTS="slots:
+      ${SIGAF_SLOT_COPIA}: {type: physical}"
 fi
 
 # 1. Certificados TLS (los genera el servicio "certificados"). PostgreSQL
@@ -34,26 +46,24 @@ scope: sigaf-${FRAGMENTO}
 name: ${NODO}
 restapi:
   listen: 0.0.0.0:8008
-  connect_address: ${API_CONNECT}
+  connect_address: ${NODO}:8008
 # etcd con TLS mutuo (D18): el certificado del nodo también es su credencial.
-# use_proxies: no pedirle a etcd su lista de miembros (anuncia "etcd:2379",
-# nombre que en Fedora no existe).
+# Cada máquina tiene su propio etcd y solo lo ven sus contenedores (D20).
 etcd3:
-  hosts: ${ETCD}
+  hosts: etcd:2379
   protocol: https
   cacert: /run/certs/ca.crt
   cert: /run/certs/nodo.crt
   key: /run/certs/nodo.key
   use_proxies: true
-tags:
-  nofailover: ${NOFAILOVER}
-  nosync: ${NOSYNC}
 bootstrap:
   dcs:
     ttl: 20
     loop_wait: 5
     retry_timeout: 5
     maximum_lag_on_failover: 1048576
+    ${STANDBY}
+    ${SLOTS}
     # Decisión del equipo (CP en lo académico, CP estricto):
     # cada escritura espera a la réplica; sin réplica, no se escribe.
     synchronous_mode: true
@@ -68,13 +78,17 @@ bootstrap:
         # Commit en dos fases (2PC) de la API para las tablas replicadas (#62).
         # Patroni lo guarda en etcd: igual en primario y réplicas.
         max_prepared_transactions: 10
+        # WAL que el primario guarda para una copia desconectada (D20): con
+        # la VPN caída aguanta días; si se pasa, la copia se vuelve a clonar
+        # en lugar de llenar el disco.
+        max_slot_wal_keep_size: 2GB
   initdb:
     - encoding: UTF8
     - data-checksums
   post_bootstrap: /usr/local/bin/post_bootstrap.sh
 postgresql:
   listen: 0.0.0.0:5432
-  connect_address: ${PG_CONNECT}
+  connect_address: ${NODO}:5432
   data_dir: /var/lib/postgresql/data/pgdata
   pgpass: /tmp/pgpass
   use_unix_socket: true          # Patroni entra por socket local: regla "local all postgres peer"
@@ -107,10 +121,10 @@ postgresql:
     # Patroni revisa su propia réplica por 127.0.0.1 (también con TLS)
     - hostssl replication sigaf_replicador 127.0.0.1/32 scram-sha-256
     # Solo la red de Docker del compose (issue #43, D19); antes 192.168.0.0/16
-    # también cubría la LAN.
+    # también cubría la LAN. La copia de la otra máquina (D20) también entra
+    # por aquí: llega por el HAProxy de esta máquina, que está en esta red.
+    # Quién puede llegar por la VPN lo filtran las ACLs de Tailscale.
     - hostssl replication sigaf_replicador 192.168.77.0/24 scram-sha-256
-    # Réplica remota por la VPN: solo la IP de Fedora (D18)
-    ${HBA_VPN}
     - hostssl all sigaf_api_svc 0.0.0.0/0 scram-sha-256
     - hostssl all sigaf_etl_svc 0.0.0.0/0 scram-sha-256
     - hostssl all sigaf_dba 0.0.0.0/0 scram-sha-256

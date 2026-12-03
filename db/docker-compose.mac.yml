@@ -1,0 +1,90 @@
+# SIGAF · la Mac en el reparto de un fragmento por máquina (D20, issue #27).
+# Se pone ENCIMA de docker-compose.yml; sin esto la base levanta igual que
+# siempre (los 4 nodos en una computadora, sin VPN).
+#
+#   Mac:    fragmento A completo (pg-a1 + pg-a2) + copia de B (pg-b-copia)
+#   Fedora: fragmento B completo (pg-b1 + pg-b2) + copia de A (docker-compose.fedora.yml)
+#
+# En el db/.env de la Mac:
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.mac.yml
+#   SIGAF_IP_MAC / SIGAF_IP_FEDORA   (IPs de Tailscale; no van en el repo)
+#
+# - etcd: el de la Mac, solo para los contenedores de la Mac (no se publica).
+# - pg-b1 y pg-b2 no corren aquí (perfil "otra-maquina"): B vive en la Fedora.
+# - pg-b-copia: standby cluster de B. Replica del primario de B por la VPN
+#   (HAProxy de la Fedora, 5434) con el slot permanente copia_b; nunca se
+#   promueve. Si la VPN se cae, sigue sirviendo lo último que recibió.
+# - HAProxy: haproxy.mac.cfg. Publica el primario y la réplica de A en la IP
+#   de la Mac en la VPN para la copia y la API de la Fedora.
+# - API: su fragmento local es A (login, catálogos y bitácora de accesos) y,
+#   si B no responde, lee de la copia (haproxy:5437).
+
+services:
+  # Además de los de siempre, firma el de pg-b-copia con la IP de la Mac.
+  # Los de la Fedora se firman aquí también (la CA no sale de la Mac):
+  # patroni/certificados_fedora.sh.
+  certificados:
+    environment:
+      SIGAF_IP_MAC: ${SIGAF_IP_MAC:?falta en .env (IP de la Mac en la VPN)}
+    command:
+      - |
+        set -e
+        sed 's/\r$$//' /infra/generar_certificados.sh > /out/generar_certificados.sh
+        if [ ! -f /out/certs/etcd.crt ]; then
+          SAN_EXTRA="IP:$$SIGAF_IP_MAC" bash /out/generar_certificados.sh etcd pg-a1 pg-a2 pg-b1 pg-b2
+        fi
+        if [ ! -f /out/certs/pg-b-copia.crt ]; then
+          SAN_EXTRA="IP:$$SIGAF_IP_MAC" bash /out/generar_certificados.sh pg-b-copia
+        fi
+        install -m 644 /out/certs/ca.crt /out/ca-publica/ca.crt
+        sed 's/\r$$//' /infra-https/generar_certificado_api.sh > /out/generar_certificado_api.sh
+        bash /out/generar_certificado_api.sh /out/certs /out/certs-api
+
+  pg-a1:
+    environment: { SIGAF_SLOT_COPIA: copia_a }
+  pg-a2:
+    environment: { SIGAF_SLOT_COPIA: copia_a }
+
+  pg-b1:
+    profiles: !override [otra-maquina]
+  pg-b2:
+    profiles: !override [otra-maquina]
+
+  pg-b-copia:
+    build: ./patroni
+    image: sigaf-patroni:16
+    restart: unless-stopped
+    hostname: pg-b-copia
+    environment:
+      SIGAF_PASS_SUPER: ${SIGAF_PASS_SUPER:?falta en .env}
+      SIGAF_PASS_REPL: ${SIGAF_PASS_REPL:?falta en .env}
+      NODO: pg-b-copia
+      FRAGMENTO: b-copia
+      SIGAF_STANDBY_DE: "${SIGAF_IP_FEDORA:?falta en .env}:5434"
+      SIGAF_STANDBY_SLOT: copia_b
+    volumes: [pg-b-copia:/var/lib/postgresql/data, certs:/certs:ro]
+    depends_on:
+      etcd: { condition: service_started }
+      certificados: { condition: service_completed_successfully }
+
+  haproxy:
+    environment:
+      SIGAF_IP_FEDORA: ${SIGAF_IP_FEDORA:?falta en .env}
+    ports:
+      - "${SIGAF_IP_MAC:?falta en .env}:5432:5432"
+      - "${SIGAF_IP_MAC:?falta en .env}:5433:5433"
+    volumes: !override
+      - ./patroni/haproxy.mac.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+    depends_on: !override [pg-a1, pg-a2, pg-b-copia]
+
+  # B se respalda por la VPN desde la réplica de la Fedora (haproxy:5435).
+  respaldos:
+    depends_on: !override [pg-a1, pg-a2]
+
+  api:
+    environment:
+      SIGAF_FRAGMENTO_LOCAL: A
+      SIGAF_DB_COPIAS: "B=haproxy:5437"
+
+volumes:
+  pg-b-copia:
