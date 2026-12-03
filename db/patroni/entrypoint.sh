@@ -121,9 +121,7 @@ postgresql:
     # Patroni revisa su propia réplica por 127.0.0.1 (también con TLS)
     - hostssl replication sigaf_replicador 127.0.0.1/32 scram-sha-256
     # Solo la red de Docker del compose (issue #43, D19); antes 192.168.0.0/16
-    # también cubría la LAN. La copia de la otra máquina (D20) también entra
-    # por aquí: llega por el HAProxy de esta máquina, que está en esta red.
-    # Quién puede llegar por la VPN lo filtran las ACLs de Tailscale.
+    # también cubría la LAN.
     - hostssl replication sigaf_replicador 192.168.77.0/24 scram-sha-256
     - hostssl all sigaf_api_svc 0.0.0.0/0 scram-sha-256
     - hostssl all sigaf_etl_svc 0.0.0.0/0 scram-sha-256
