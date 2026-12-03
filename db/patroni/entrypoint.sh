@@ -136,4 +136,9 @@ YAML
 chown postgres /etc/patroni.yml
 chmod 600 /etc/patroni.yml
 
+# libpq se rinde si en 10 s no termina de conectar (también la replicación). Sin
+# esto, en un failover del otro lado la copia se quedó colgada a media conexión
+# con el HAProxy de la otra máquina y no siguió al primario nuevo (D20).
+export PGCONNECT_TIMEOUT=10
+
 exec gosu postgres /opt/patroni/bin/patroni /etc/patroni.yml
