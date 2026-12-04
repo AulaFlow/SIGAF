@@ -41,7 +41,8 @@ def grupos(profesor: ProfesorActual, servicio: Profesores) -> list[GrupoDelProfe
             summary="Alumnos de mi grupo", responses=errores(NO_ENCONTRADO))
 def alumnos_de_grupo(grupo_id: IdRuta, profesor: ProfesorActual,
                      servicio: Profesores) -> list[AlumnoDelGrupo]:
-    """Lista del grupo con nombre (descifrado solo para sus grupos), promedio y asistencia."""
+    """Lista del grupo con nombre (descifrado solo para sus grupos), inscripcion_id (para
+    calificar) y los parciales y la final que ya tiene capturados."""
     return servicio.alumnos_de_grupo(profesor, grupo_id)
 
 

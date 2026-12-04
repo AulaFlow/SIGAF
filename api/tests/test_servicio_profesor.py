@@ -34,9 +34,12 @@ def test_grupos_del_profesor_del_token():
 
 
 def test_alumnos_de_grupo_propio():
-    srv, cur = servicio({"?column?": 1}, [{"alumno_id": 7, "nombre": "Ana", "apellidos": "Ruiz"}])
+    srv, cur = servicio({"?column?": 1}, [
+        {"alumno_id": 7, "nombre": "Ana", "apellidos": "Ruiz", "inscripcion_id": 70,
+         "parcial1": Decimal("8.50"), "parcial2": None, "parcial3": None, "final": None}])
     alumnos = srv.alumnos_de_grupo(PROFE, 4)
     assert alumnos[0].nombre == "Ana"
+    assert (alumnos[0].inscripcion_id, alumnos[0].parcial1, alumnos[0].final) == (70, 8.5, None)
     assert cur.sql_de_negocio()[1][1] == (5, 4)  # fn_alumnos_de_profesor(profesor del token)
 
 

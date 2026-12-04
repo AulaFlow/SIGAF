@@ -28,11 +28,22 @@ SQL_GRUPOS = """
 """
 
 # Nombres descifrados SOLO por la función autorizada (db/05), con el profesor del token.
+# inscripcion_id es lo que pide POST /profesor/calificaciones; las cuatro columnas son
+# lo que ya tiene capturado (None si falta), para que la app no ofrezca repetir uno
+# (UNIQUE inscripcion_id, tipo -> 409).
 SQL_ALUMNOS_DE_GRUPO = """
-    SELECT alumno_id, nombre, apellidos
-    FROM fn_alumnos_de_profesor(%s)
-    WHERE grupo_id = %s
-    ORDER BY apellidos, nombre
+    SELECT f.alumno_id, f.nombre, f.apellidos, i.inscripcion_id,
+           max(c.valor) FILTER (WHERE c.tipo = 'parcial1') AS parcial1,
+           max(c.valor) FILTER (WHERE c.tipo = 'parcial2') AS parcial2,
+           max(c.valor) FILTER (WHERE c.tipo = 'parcial3') AS parcial3,
+           max(c.valor) FILTER (WHERE c.tipo = 'final')    AS final
+    FROM fn_alumnos_de_profesor(%s) f
+    JOIN inscripcion i ON i.grupo_id = f.grupo_id AND i.alumno_id = f.alumno_id
+                      AND i.estado = 'activa'
+    LEFT JOIN calificacion c ON c.inscripcion_id = i.inscripcion_id
+    WHERE f.grupo_id = %s
+    GROUP BY f.alumno_id, f.nombre, f.apellidos, i.inscripcion_id
+    ORDER BY f.apellidos, f.nombre
 """
 
 # Sin margen: la base pone su DEFAULT (48 h). Con margen: make_interval(hours => %s).

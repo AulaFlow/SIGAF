@@ -6,6 +6,7 @@ import '../../servicios/archivos.dart';
 import '../../widgets/estado.dart';
 import 'comun_examenes.dart';
 import 'selector_archivo.dart';
+import '../../widgets/aviso_copia.dart';
 
 class ExamenAlumnoPantalla extends StatefulWidget {
   final int examenId;
@@ -100,7 +101,7 @@ class _ExamenAlumnoState extends State<ExamenAlumnoPantalla> {
       avisar(context, 'Examen enviado');
     } catch (e) {
       if (!mounted) return;
-      avisar(context, '$e', error: true);
+      avisar(context, textoDeError(e), error: true);
       await cargar();
     } finally {
       if (mounted) setState(() => enviando = false);
@@ -134,7 +135,7 @@ class _ExamenAlumnoState extends State<ExamenAlumnoPantalla> {
       await cargar();
     } catch (e) {
       if (!mounted) return;
-      avisar(context, '$e', error: true);
+      avisar(context, textoDeError(e), error: true);
     } finally {
       if (mounted) setState(() => enviando = false);
     }
@@ -645,11 +646,14 @@ class _ExamenAlumnoState extends State<ExamenAlumnoPantalla> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      ConAvisoCopia(child: _pantalla(context));
+
+  Widget _pantalla(BuildContext context) {
     final e = examen;
     Widget cuerpo;
     if (error != null && e == null) {
-      cuerpo = MensajeError(texto: '$error', reintentar: cargar);
+      cuerpo = MensajeError(texto: textoDeError(error), reintentar: cargar);
     } else if (e == null) {
       cuerpo = const Center(child: CircularProgressIndicator());
     } else {

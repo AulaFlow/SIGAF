@@ -2,133 +2,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../repositorios/examenes_repositorio.dart';
-import '../../servicios/sesion.dart';
 import '../../widgets/estado.dart';
-import '../mensajes/conversaciones_pantalla.dart';
 import 'comun_examenes.dart';
 import 'crear_examen_pantalla.dart';
 import 'resultados_examen_pantalla.dart';
-
-class ExamenesProfePantalla extends StatefulWidget {
-  const ExamenesProfePantalla({super.key});
-
-  @override
-  State<ExamenesProfePantalla> createState() => _ExamenesProfeState();
-}
-
-class _ExamenesProfeState extends State<ExamenesProfePantalla> {
-  late Future<List<Json>> futuro;
-
-  @override
-  void initState() {
-    super.initState();
-    futuro = context.read<ExamenesRepositorio>().misGrupos();
-  }
-
-  void recargar() {
-    setState(() {
-      futuro = context.read<ExamenesRepositorio>().misGrupos();
-    });
-  }
-
-  Future<void> salir() async {
-    final ok = await confirmar(
-      context,
-      titulo: 'Cerrar sesión',
-      mensaje: '¿Estás seguro de que deseas salir de SIGAF?',
-      aceptar: 'Cerrar sesión',
-      icono: Icons.logout_rounded,
-    );
-    if (!ok) return;
-    if (!mounted) return;
-    await context.read<Sesion>().salir();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: fondo,
-      appBar: AppBar(
-        title: const Text('Exámenes · Mis grupos'),
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.white,
-        actions: [
-          IconButton(
-            tooltip: 'Mensajes',
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => const ConversacionesPantalla(conScaffold: true),
-              ),
-            ),
-            icon: const Icon(Icons.forum_rounded),
-          ),
-          IconButton(
-            tooltip: 'Cerrar sesión',
-            onPressed: salir,
-            icon: const Icon(Icons.logout_rounded),
-          ),
-        ],
-      ),
-      body: FutureBuilder<List<Json>>(
-        future: futuro,
-        builder: (context, snap) {
-          if (snap.connectionState != ConnectionState.done) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          if (snap.hasError) {
-            return MensajeError(texto: '${snap.error}', reintentar: recargar);
-          }
-          final grupos = snap.data!;
-          return ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              if (grupos.isEmpty)
-                const Vacio(Icons.groups_outlined, 'No tienes grupos asignados')
-              else
-                for (final g in grupos) ...[
-                  Tarjeta(
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => ExamenesGrupoPantalla(grupo: g),
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.groups_rounded, color: azul, size: 32),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                '${g['materia']}',
-                                style: const TextStyle(
-                                  color: oscuro,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 16,
-                                ),
-                              ),
-                              Text(
-                                'Grupo ${g['clave']} · ${g['periodo']} · '
-                                '${g['inscritos']} inscritos',
-                                style: const TextStyle(color: gris),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const Icon(Icons.chevron_right_rounded, color: gris),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                ],
-            ],
-          );
-        },
-      ),
-    );
-  }
-}
+import '../../widgets/aviso_copia.dart';
 
 class ExamenesGrupoPantalla extends StatefulWidget {
   final Json grupo;
@@ -254,7 +132,10 @@ class _ExamenesGrupoState extends State<ExamenesGrupoPantalla> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      ConAvisoCopia(child: _pantalla(context));
+
+  Widget _pantalla(BuildContext context) {
     return Scaffold(
       backgroundColor: fondo,
       appBar: AppBar(
@@ -274,7 +155,7 @@ class _ExamenesGrupoState extends State<ExamenesGrupoPantalla> {
             return const Center(child: CircularProgressIndicator());
           }
           if (snap.hasError) {
-            return MensajeError(texto: '${snap.error}', reintentar: recargar);
+            return MensajeError(texto: textoDeError(snap.error), reintentar: recargar);
           }
           final examenes = snap.data!;
           return RefreshIndicator(

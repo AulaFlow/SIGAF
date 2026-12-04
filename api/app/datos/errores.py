@@ -17,6 +17,7 @@ from ..dominio.excepciones import (
     NoEncontradoError,
     RegistroDuplicadoError,
     ReglaDeNegocioError,
+    ServicioNoDisponibleError,
     SigafError,
 )
 
@@ -24,7 +25,12 @@ SQLSTATE_ENTREGA_FUERA_DE_TIEMPO = "SG001"   # propio, lo lanza trg_estado_entre
 SQLSTATE_REGLA = "P0001"                     # RAISE EXCEPTION genérico
 SQLSTATE_NO_ENCONTRADO = "P0002"
 SQLSTATE_UNICO = "23505"                     # unique_violation
+SQLSTATE_LLAVE_FORANEA = "23503"             # foreign_key_violation (#62)
 SQLSTATE_CHECK = "23514"                     # check_violation
+# Se cortó la conexión, el servidor se está apagando o la sentencia pasó de
+# statement_timeout (p. ej. el fragmento se cayó o la VPN se cortó a media consulta,
+# D20): 08xxx = connection_exception, 57P0x = admin/crash shutdown, 57014 = cancelada.
+PREFIJOS_SIN_CONEXION = ("08", "57P01", "57P02", "57P03", "57014")
 
 
 def _sqlstate(error: psycopg.Error) -> str | None:
@@ -35,6 +41,9 @@ def _sqlstate(error: psycopg.Error) -> str | None:
 
 def traducir_error_bd(error: psycopg.Error) -> SigafError | None:
     estado = _sqlstate(error)
+    if isinstance(error, psycopg.OperationalError) and (
+            estado is None or estado.startswith(PREFIJOS_SIN_CONEXION)):
+        return ServicioNoDisponibleError("Se perdió la conexión con la base de datos")
     mensaje = error.diag.message_primary or "La base de datos rechazó la operación"
     restriccion = error.diag.constraint_name or ""
     tabla = error.diag.table_name or ""
@@ -47,6 +56,9 @@ def traducir_error_bd(error: psycopg.Error) -> SigafError | None:
         if tabla == "inscripcion":
             return InscripcionDuplicadaError("El alumno ya está inscrito en ese grupo")
         return RegistroDuplicadoError("Ya existe un registro igual")
+    if estado == SQLSTATE_LLAVE_FORANEA:
+        # P. ej. un grupo con un profesor que no existe o vive en otro fragmento (#62).
+        return NoEncontradoError("Un registro relacionado no existe (revisa los ids)")
     if estado == SQLSTATE_CHECK:
         if "calificacion" in restriccion:
             return CalificacionInvalidaError("La calificación debe estar entre 0 y 10")

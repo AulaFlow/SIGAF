@@ -10,6 +10,8 @@
 # 2. Se cambia un byte del .dump: debe fallar (no coincide el sha256).
 # 3. Además se recalcula el sha256 del .dump alterado, como haría un
 #    atacante: debe fallar por la FIRMA. Esto es lo que el sha256 solo no detecta.
+# Verifica con la llave pública de esta PC (PUBLICA_FIRMA del contenedor
+# "respaldos", D16).
 # =====================================================================
 set -euo pipefail
 export MSYS_NO_PATHCONV=1
@@ -28,6 +30,7 @@ TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 COPIA="$TMP/$(basename "$ORIGINAL")"
 cp "$ORIGINAL" "$ORIGINAL.sha256" "$ORIGINAL.sha256.sig" "$TMP/"
 errores=0
+echo "Llave pública: ${PUBLICA_FIRMA:-/scripts/firma_respaldos.pub}"
 
 echo "1. Copia intacta de $(basename "$ORIGINAL"):"
 if verificar "$COPIA"; then echo "   -> aceptada (esperado)"; else echo "   -> RECHAZADA (no esperado)"; errores=1; fi

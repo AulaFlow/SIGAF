@@ -17,7 +17,8 @@
 #       curl http://localhost:8000/health                (la API, issue #28)
 #       curl --cacert ca.crt https://localhost:8443/health  (HTTPS, ver docs/https_api.md)
 #
-# Nodo remoto por la VPN (Mac + Fedora, issue #27, D18): docker-compose.vpn.yml.
+# Un fragmento por máquina con la VPN (Mac + Fedora, issue #27, D20):
+# docker-compose.mac.yml y docker-compose.fedora.yml, encima de este.
 # Este archivo levanta solo, sin VPN ni variables extra.
 name: sigaf
 
@@ -32,6 +33,8 @@ x-nodo: &nodo
     SIGAF_PASS_API: ${SIGAF_PASS_API:?falta en .env}
     SIGAF_PASS_ETL: ${SIGAF_PASS_ETL:?falta en .env}
     SIGAF_PASS_RESPALDO: ${SIGAF_PASS_RESPALDO:?falta en .env}
+    # Usuario con que Patroni revisa al líder tras un failover (#64)
+    SIGAF_PASS_REWIND: ${SIGAF_PASS_REWIND:?falta en .env}
   depends_on:
     etcd: { condition: service_started }
     certificados: { condition: service_completed_successfully }
@@ -39,8 +42,7 @@ x-nodo: &nodo
 services:
   # Genera la CA y un certificado por nodo con el script de Ricardo (una vez).
   # etcd tiene el suyo (TLS mutuo). Si falta etcd.crt los regenera todos y la
-  # CA se conserva. Con docker-compose.vpn.yml (SIGAF_IP_MAC/SIGAF_IP_FEDORA)
-  # también llevan la IP de la VPN y se crean los de pg-a3 y pg-b3 (D18).
+  # CA se conserva. En la Mac y la Fedora (D20) cada overlay cambia este paso.
   # Además copia SOLO ca.crt (público) al volumen ca-publica (issue #28): así
   # la API puede verificar a los nodos sin tener montados ca.key ni las llaves.
   # HTTPS (D14): en cada arranque firma, con la misma CA, el certificado de la
@@ -52,16 +54,11 @@ services:
     command:
       - |
         set -e
-        MARCA=etcd
-        [ -n "$${SIGAF_IP_FEDORA:-}" ] && MARCA=pg-b3
-        if [ -f "/out/certs/$$MARCA.crt" ]; then
+        if [ -f /out/certs/etcd.crt ]; then
           echo "certificados ya existen"
         else
           sed 's/\r$$//' /infra/generar_certificados.sh > /out/generar_certificados.sh
-          SAN_EXTRA="$${SIGAF_IP_MAC:+IP:$$SIGAF_IP_MAC}" bash /out/generar_certificados.sh etcd pg-a1 pg-a2 pg-b1 pg-b2
-          if [ -n "$${SIGAF_IP_FEDORA:-}" ]; then
-            SAN_EXTRA="IP:$$SIGAF_IP_FEDORA" bash /out/generar_certificados.sh pg-a3 pg-b3
-          fi
+          bash /out/generar_certificados.sh etcd pg-a1 pg-a2 pg-b1 pg-b2
         fi
         install -m 644 /out/certs/ca.crt /out/ca-publica/ca.crt
         sed 's/\r$$//' /infra-https/generar_certificado_api.sh > /out/generar_certificado_api.sh
@@ -76,8 +73,8 @@ services:
       - certs-api:/out/certs-api
 
   # etcd con TLS mutuo (D18): solo entra quien trae un certificado de la CA de
-  # SIGAF. Sin puertos aquí; docker-compose.vpn.yml lo publica en la IP de la
-  # Mac en la VPN para la réplica de Fedora.
+  # SIGAF. Sin puertos: solo lo usan los nodos de esta computadora (también
+  # en la Mac y la Fedora, D20: cada una tiene el suyo).
   etcd:
     image: gcr.io/etcd-development/etcd:v3.5.17
     restart: unless-stopped
@@ -124,7 +121,7 @@ services:
     # 5432-5435 solo en esta computadora (issue #43, D19): en 0.0.0.0 cualquiera
     # en la LAN llegaba a PostgreSQL (hallazgo de nmap). La API y el ETL entran por
     # la red de Docker (haproxy:5432); los scripts de datos/, por localhost.
-    # docker-compose.vpn.yml los publica además en la IP de la Mac en la VPN.
+    # En la Mac y la Fedora (D20) el overlay publica algunos también en la VPN.
     ports:
       - "127.0.0.1:5432:5432"
       - "127.0.0.1:5433:5433"
@@ -168,10 +165,16 @@ services:
       INTERVALO: ${SIGAF_RESPALDO_INTERVALO:-86400}
       GUARDAR: ${SIGAF_RESPALDO_GUARDAR:-7}
       TZ: America/Mexico_City
+      # Llave pública con la que se verifica (verificar_respaldo.sh, y por eso
+      # también probar_firma.sh y probar_restauracion.sh, que corren aquí dentro).
+      PUBLICA_FIRMA: /firma/firma_respaldos.pub
     volumes:
       - ./respaldos:/scripts:ro
       - certs:/certs:ro
       - respaldos:/respaldos
+      # Cada PC con su llave (D16): la .pub de esta PC, fuera del repo. Sin la
+      # variable se usa la del repo (la de Ricardo).
+      - ${SIGAF_PUB_FIRMA_RESPALDOS:-./respaldos/firma_respaldos.pub}:/firma/firma_respaldos.pub:ro
     # Llave privada que firma cada respaldo (requisito 5). Queda en
     # /run/secrets/firma_respaldos; no va en variables ni en el repo.
     secrets: [firma_respaldos]
@@ -235,7 +238,8 @@ services:
       api: { condition: service_started }
 
 # pg_hba acepta replicación y respaldos solo desde esta red (192.168.77.0/24,
-# issue #43, D19); por la VPN, ver docker-compose.vpn.yml.
+# issue #43, D19). La copia de la otra máquina (D20) también entra por esta
+# red: llega por el HAProxy.
 networks:
   default:
     ipam:

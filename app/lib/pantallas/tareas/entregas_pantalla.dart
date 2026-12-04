@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../repositorios/alumno_repositorio.dart';
 import '../../widgets/estado.dart';
 import '../examenes/comun_examenes.dart';
+import '../../widgets/aviso_copia.dart';
 
 /// Las tareas que el alumno ya mandó, con su calificación cuando el profe la pone.
 class EntregasPantalla extends StatefulWidget {
@@ -184,7 +185,10 @@ class _EntregasState extends State<EntregasPantalla> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      ConAvisoCopia(child: _pantalla(context));
+
+  Widget _pantalla(BuildContext context) {
     return FutureBuilder<Resultado>(
       future: futuro,
       builder: (context, snap) {
@@ -192,7 +196,7 @@ class _EntregasState extends State<EntregasPantalla> {
           return const Center(child: CircularProgressIndicator());
         }
         if (snap.hasError) {
-          return MensajeError(texto: '${snap.error}', reintentar: recargar);
+          return MensajeError(texto: textoDeError(snap.error), reintentar: recargar);
         }
         final r = snap.data!;
         return RefreshIndicator(

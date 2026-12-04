@@ -15,8 +15,9 @@
 #
 #   1. primario  : se aísla el primario. Se baja solo a réplica, la otra
 #                  réplica se vuelve primario y, como no tiene réplica,
-#                  no confirma escrituras (CP estricto). Al volver, si se queda
-#                  atorado, el script corre "patronictl reinit" (limitación conocida).
+#                  no confirma escrituras (CP estricto). Al volver se resincroniza
+#                  solo (usuario sigaf_rewind, #64); si en 45 s no vuelve, el
+#                  script corre "patronictl reinit" como respaldo.
 #   2. replica   : se aísla la réplica. El primario sigue, pero no confirma
 #                  escrituras hasta que la réplica regrese.
 #   3. fragmento : se aíslan los dos nodos de A. A no tiene primario,
@@ -78,11 +79,10 @@ preparar() {
     sql "$1" "TRUNCATE public.prueba_particion"   # cada corrida empieza en limpio
 }
 
-# Regresa un nodo al clúster: espera 45 s a que se vuelva réplica síncrona solo;
-# si no, es la limitación conocida (ver docs/prueba_caida.md): el nodo quedó en
-# una "línea de tiempo" (TL) vieja y Patroni no puede revisar al primario, porque
-# lo intenta como postgres y pg_hba no deja entrar a postgres por la red.
-# Entonces se corre "patronictl reinit" (decisión de alex, 29 nov 2026).
+# Regresa un nodo al clúster: espera 45 s a que se vuelva réplica síncrona solo.
+# Con sigaf_rewind (#64) Patroni detecta la "línea de tiempo" (TL) vieja y lo
+# reconstruye sin ayuda (ver docs/prueba_caida.md). Si aun así no vuelve (por
+# ejemplo, un cluster sin SIGAF_PASS_REWIND), se corre "patronictl reinit".
 REINIT="no"
 reincorporar() {   # $1 = primario actual, $2 = nodo que regresa
     if espera_sync "$1" "$2" 45; then echo "   ✔ $2 volvió solo como réplica síncrona"; return 0; fi

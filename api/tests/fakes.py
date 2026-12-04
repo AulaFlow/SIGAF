@@ -93,6 +93,9 @@ class CursorFalso:
     def __exit__(self, *exc: object) -> None:
         return None
 
+    def close(self) -> None:
+        self.cerrado = True
+
 
 class ConexionFalsa:
     def __init__(self, filas: list[tuple] | None = None) -> None:
@@ -100,6 +103,31 @@ class ConexionFalsa:
         self.commits = 0
         self.rollbacks = 0
         self.cerrada = False
+        # Commit en dos fases (#62): lo que se llamó, en orden, y dónde fallar.
+        self.tpc: list[str] = []
+        self.falla_en: dict[str, Exception] = {}
+        self.preparadas: list[object] = []      # lo que regresa tpc_recover()
+
+    def _tpc(self, paso: str) -> None:
+        self.tpc.append(paso)
+        if paso in self.falla_en:
+            raise self.falla_en[paso]
+
+    def tpc_begin(self, xid: str) -> None:
+        self.gid = xid
+        self._tpc("begin")
+
+    def tpc_prepare(self) -> None:
+        self._tpc("prepare")
+
+    def tpc_commit(self, xid: object = None) -> None:
+        self._tpc("commit" if xid is None else f"commit:{xid.gtrid}")   # type: ignore[attr-defined]
+
+    def tpc_rollback(self, xid: object = None) -> None:
+        self._tpc("rollback" if xid is None else f"rollback:{xid.gtrid}")  # type: ignore[attr-defined]
+
+    def tpc_recover(self) -> list[object]:
+        return list(self.preparadas)
 
     def cursor(self, row_factory: object = None) -> CursorFalso:
         self.row_factory = row_factory

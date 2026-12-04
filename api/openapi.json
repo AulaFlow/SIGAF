@@ -1077,7 +1077,7 @@
           "profesor"
         ],
         "summary": "Alumnos de mi grupo",
-        "description": "Lista del grupo con nombre (descifrado solo para sus grupos), promedio y asistencia.",
+        "description": "Lista del grupo con nombre (descifrado solo para sus grupos), inscripcion_id (para\ncalificar) y los parciales y la final que ya tiene capturados.",
         "operationId": "alumnos_de_grupo_profesor_grupos__grupo_id__alumnos_get",
         "security": [
           {
@@ -2746,6 +2746,1135 @@
           }
         }
       }
+    },
+    "/admin/carreras": {
+      "get": {
+        "tags": [
+          "administrador"
+        ],
+        "summary": "Carreras (catálogo)",
+        "operationId": "carreras_admin_carreras_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Carrera"
+                  },
+                  "type": "array",
+                  "title": "Response Carreras Admin Carreras Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin token o token inválido (inicia sesión en /auth/login)"
+          },
+          "403": {
+            "description": "Tu rol no tiene permiso para esta operación"
+          },
+          "422": {
+            "description": "Datos con formato inválido (campos marcados en 'campos')",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDeValidacion"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/admin/periodos": {
+      "get": {
+        "tags": [
+          "administrador"
+        ],
+        "summary": "Periodos (catálogo)",
+        "operationId": "periodos_admin_periodos_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Periodo"
+                  },
+                  "type": "array",
+                  "title": "Response Periodos Admin Periodos Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin token o token inválido (inicia sesión en /auth/login)"
+          },
+          "403": {
+            "description": "Tu rol no tiene permiso para esta operación"
+          },
+          "422": {
+            "description": "Datos con formato inválido (campos marcados en 'campos')",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDeValidacion"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/admin/materias": {
+      "get": {
+        "tags": [
+          "administrador"
+        ],
+        "summary": "Materias (catálogo)",
+        "operationId": "materias_admin_materias_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "carrera_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 9223372036854775807,
+                  "exclusiveMinimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Carrera Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Materia"
+                  },
+                  "title": "Response Materias Admin Materias Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin token o token inválido (inicia sesión en /auth/login)"
+          },
+          "403": {
+            "description": "Tu rol no tiene permiso para esta operación"
+          },
+          "422": {
+            "description": "Datos con formato inválido (campos marcados en 'campos')",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDeValidacion"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/alumnos": {
+      "post": {
+        "tags": [
+          "administrador"
+        ],
+        "summary": "Dar de alta un alumno",
+        "description": "Crea su usuario en los dos fragmentos (2PC) y el alumno en el de su carrera.",
+        "operationId": "crear_alumno_admin_alumnos_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlumnoNuevo"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlumnoCreado"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin token o token inválido (inicia sesión en /auth/login)"
+          },
+          "403": {
+            "description": "Tu rol no tiene permiso para esta operación"
+          },
+          "422": {
+            "description": "Datos con formato inválido (campos marcados en 'campos')",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDeValidacion"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo (no se revela cuál de los dos)"
+          },
+          "409": {
+            "description": "Regla de negocio: duplicado o entrega fuera de tiempo"
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "administrador"
+        ],
+        "summary": "Alumnos",
+        "operationId": "alumnos_admin_alumnos_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "carrera_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 9223372036854775807,
+                  "exclusiveMinimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Carrera Id"
+            }
+          },
+          {
+            "name": "activo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "true = activos, false = dados de baja",
+              "title": "Activo"
+            },
+            "description": "true = activos, false = dados de baja"
+          },
+          {
+            "name": "desde",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 0,
+              "description": "Regresa ids mayores a este",
+              "default": 0,
+              "title": "Desde"
+            },
+            "description": "Regresa ids mayores a este"
+          },
+          {
+            "name": "limite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limite"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AlumnoAdmin"
+                  },
+                  "title": "Response Alumnos Admin Alumnos Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin token o token inválido (inicia sesión en /auth/login)"
+          },
+          "403": {
+            "description": "Tu rol no tiene permiso para esta operación"
+          },
+          "422": {
+            "description": "Datos con formato inválido (campos marcados en 'campos')",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDeValidacion"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/alumnos/{alumno_id}": {
+      "get": {
+        "tags": [
+          "administrador"
+        ],
+        "summary": "Un alumno",
+        "operationId": "alumno_admin_alumnos__alumno_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "alumno_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "exclusiveMinimum": 0,
+              "title": "Alumno Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlumnoAdmin"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin token o token inválido (inicia sesión en /auth/login)"
+          },
+          "403": {
+            "description": "Tu rol no tiene permiso para esta operación"
+          },
+          "422": {
+            "description": "Datos con formato inválido (campos marcados en 'campos')",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDeValidacion"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo (no se revela cuál de los dos)"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "administrador"
+        ],
+        "summary": "Editar, dar de baja o reactivar un alumno",
+        "description": "Solo cambia lo que mandes. activo: false = baja (no se borra nada).",
+        "operationId": "cambiar_alumno_admin_alumnos__alumno_id__patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "alumno_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "exclusiveMinimum": 0,
+              "title": "Alumno Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlumnoCambios"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlumnoAdmin"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin token o token inválido (inicia sesión en /auth/login)"
+          },
+          "403": {
+            "description": "Tu rol no tiene permiso para esta operación"
+          },
+          "422": {
+            "description": "Datos con formato inválido (campos marcados en 'campos')",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDeValidacion"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo (no se revela cuál de los dos)"
+          },
+          "409": {
+            "description": "Regla de negocio: duplicado o entrega fuera de tiempo"
+          }
+        }
+      }
+    },
+    "/admin/profesores": {
+      "post": {
+        "tags": [
+          "administrador"
+        ],
+        "summary": "Dar de alta un profesor",
+        "description": "Crea su usuario en los dos fragmentos (2PC) y el profesor en el de su centro.",
+        "operationId": "crear_profesor_admin_profesores_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfesorNuevo"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfesorCreado"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin token o token inválido (inicia sesión en /auth/login)"
+          },
+          "403": {
+            "description": "Tu rol no tiene permiso para esta operación"
+          },
+          "422": {
+            "description": "Datos con formato inválido (campos marcados en 'campos')",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDeValidacion"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo (no se revela cuál de los dos)"
+          },
+          "409": {
+            "description": "Regla de negocio: duplicado o entrega fuera de tiempo"
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "administrador"
+        ],
+        "summary": "Profesores",
+        "operationId": "profesores_admin_profesores_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "centro_academico_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 9223372036854775807,
+                  "exclusiveMinimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Centro Academico Id"
+            }
+          },
+          {
+            "name": "activo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "true = activos, false = dados de baja",
+              "title": "Activo"
+            },
+            "description": "true = activos, false = dados de baja"
+          },
+          {
+            "name": "desde",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 0,
+              "description": "Regresa ids mayores a este",
+              "default": 0,
+              "title": "Desde"
+            },
+            "description": "Regresa ids mayores a este"
+          },
+          {
+            "name": "limite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limite"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProfesorAdmin"
+                  },
+                  "title": "Response Profesores Admin Profesores Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin token o token inválido (inicia sesión en /auth/login)"
+          },
+          "403": {
+            "description": "Tu rol no tiene permiso para esta operación"
+          },
+          "422": {
+            "description": "Datos con formato inválido (campos marcados en 'campos')",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDeValidacion"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/profesores/{profesor_id}": {
+      "get": {
+        "tags": [
+          "administrador"
+        ],
+        "summary": "Un profesor",
+        "operationId": "profesor_admin_profesores__profesor_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "profesor_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "exclusiveMinimum": 0,
+              "title": "Profesor Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfesorAdmin"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin token o token inválido (inicia sesión en /auth/login)"
+          },
+          "403": {
+            "description": "Tu rol no tiene permiso para esta operación"
+          },
+          "422": {
+            "description": "Datos con formato inválido (campos marcados en 'campos')",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDeValidacion"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo (no se revela cuál de los dos)"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "administrador"
+        ],
+        "summary": "Editar, dar de baja o reactivar un profesor",
+        "operationId": "cambiar_profesor_admin_profesores__profesor_id__patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "profesor_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "exclusiveMinimum": 0,
+              "title": "Profesor Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfesorCambios"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfesorAdmin"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin token o token inválido (inicia sesión en /auth/login)"
+          },
+          "403": {
+            "description": "Tu rol no tiene permiso para esta operación"
+          },
+          "422": {
+            "description": "Datos con formato inválido (campos marcados en 'campos')",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDeValidacion"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo (no se revela cuál de los dos)"
+          },
+          "409": {
+            "description": "Regla de negocio: duplicado o entrega fuera de tiempo"
+          }
+        }
+      }
+    },
+    "/admin/grupos": {
+      "post": {
+        "tags": [
+          "administrador"
+        ],
+        "summary": "Abrir un grupo (con profesor y horario)",
+        "description": "El grupo va al fragmento de su materia; el profesor tiene que ser de ese fragmento.",
+        "operationId": "crear_grupo_admin_grupos_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GrupoNuevo"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrupoAdmin"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin token o token inválido (inicia sesión en /auth/login)"
+          },
+          "403": {
+            "description": "Tu rol no tiene permiso para esta operación"
+          },
+          "422": {
+            "description": "Datos con formato inválido (campos marcados en 'campos')",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDeValidacion"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo (no se revela cuál de los dos)"
+          },
+          "409": {
+            "description": "Regla de negocio: duplicado o entrega fuera de tiempo"
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "administrador"
+        ],
+        "summary": "Grupos",
+        "description": "Sin horarios (para eso, GET /admin/grupos/{id}).",
+        "operationId": "grupos_admin_grupos_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "periodo_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 9223372036854775807,
+                  "exclusiveMinimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Periodo Id"
+            }
+          },
+          {
+            "name": "materia_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 9223372036854775807,
+                  "exclusiveMinimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Materia Id"
+            }
+          },
+          {
+            "name": "profesor_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 9223372036854775807,
+                  "exclusiveMinimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Profesor Id"
+            }
+          },
+          {
+            "name": "desde",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 0,
+              "description": "Regresa ids mayores a este",
+              "default": 0,
+              "title": "Desde"
+            },
+            "description": "Regresa ids mayores a este"
+          },
+          {
+            "name": "limite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limite"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GrupoAdmin"
+                  },
+                  "title": "Response Grupos Admin Grupos Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin token o token inválido (inicia sesión en /auth/login)"
+          },
+          "403": {
+            "description": "Tu rol no tiene permiso para esta operación"
+          },
+          "422": {
+            "description": "Datos con formato inválido (campos marcados en 'campos')",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDeValidacion"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/grupos/{grupo_id}": {
+      "get": {
+        "tags": [
+          "administrador"
+        ],
+        "summary": "Un grupo con su horario",
+        "operationId": "grupo_admin_grupos__grupo_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "grupo_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "exclusiveMinimum": 0,
+              "title": "Grupo Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrupoAdmin"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin token o token inválido (inicia sesión en /auth/login)"
+          },
+          "403": {
+            "description": "Tu rol no tiene permiso para esta operación"
+          },
+          "422": {
+            "description": "Datos con formato inválido (campos marcados en 'campos')",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDeValidacion"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo (no se revela cuál de los dos)"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "administrador"
+        ],
+        "summary": "Cambiar profesor, clave o cupo de un grupo",
+        "description": "El cupo no puede quedar por debajo de los inscritos (409).",
+        "operationId": "cambiar_grupo_admin_grupos__grupo_id__patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "grupo_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "exclusiveMinimum": 0,
+              "title": "Grupo Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GrupoCambios"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrupoAdmin"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin token o token inválido (inicia sesión en /auth/login)"
+          },
+          "403": {
+            "description": "Tu rol no tiene permiso para esta operación"
+          },
+          "422": {
+            "description": "Datos con formato inválido (campos marcados en 'campos')",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDeValidacion"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo (no se revela cuál de los dos)"
+          },
+          "409": {
+            "description": "Regla de negocio: duplicado o entrega fuera de tiempo"
+          }
+        }
+      }
+    },
+    "/admin/grupos/{grupo_id}/horarios": {
+      "post": {
+        "tags": [
+          "administrador"
+        ],
+        "summary": "Agregar un horario a un grupo",
+        "operationId": "agregar_horario_admin_grupos__grupo_id__horarios_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "grupo_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "exclusiveMinimum": 0,
+              "title": "Grupo Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HorarioNuevo"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HorarioDeGrupo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin token o token inválido (inicia sesión en /auth/login)"
+          },
+          "403": {
+            "description": "Tu rol no tiene permiso para esta operación"
+          },
+          "422": {
+            "description": "Datos con formato inválido (campos marcados en 'campos')",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDeValidacion"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo (no se revela cuál de los dos)"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2800,6 +3929,161 @@
         ],
         "title": "ActividadDelAlumno"
       },
+      "AlumnoAdmin": {
+        "properties": {
+          "alumno_id": {
+            "type": "integer",
+            "title": "Alumno Id"
+          },
+          "usuario_id": {
+            "type": "integer",
+            "title": "Usuario Id"
+          },
+          "correo": {
+            "type": "string",
+            "title": "Correo"
+          },
+          "activo": {
+            "type": "boolean",
+            "title": "Activo"
+          },
+          "carrera_id": {
+            "type": "integer",
+            "title": "Carrera Id"
+          },
+          "carrera": {
+            "type": "string",
+            "title": "Carrera"
+          },
+          "centro_academico_id": {
+            "type": "integer",
+            "title": "Centro Academico Id"
+          },
+          "semestre": {
+            "type": "integer",
+            "title": "Semestre"
+          }
+        },
+        "type": "object",
+        "required": [
+          "alumno_id",
+          "usuario_id",
+          "correo",
+          "activo",
+          "carrera_id",
+          "carrera",
+          "centro_academico_id",
+          "semestre"
+        ],
+        "title": "AlumnoAdmin"
+      },
+      "AlumnoCambios": {
+        "properties": {
+          "correo": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120,
+                "minLength": 5,
+                "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correo"
+          },
+          "contrasena": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 72,
+                "minLength": 8
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contrasena"
+          },
+          "activo": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Activo"
+          },
+          "semestre": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 12.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Semestre"
+          },
+          "nombre": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nombre"
+          },
+          "apellidos": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Apellidos"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "AlumnoCambios"
+      },
+      "AlumnoCreado": {
+        "properties": {
+          "alumno_id": {
+            "type": "integer",
+            "title": "Alumno Id"
+          },
+          "usuario_id": {
+            "type": "integer",
+            "title": "Usuario Id"
+          },
+          "centro_academico_id": {
+            "type": "integer",
+            "title": "Centro Academico Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "alumno_id",
+          "usuario_id",
+          "centro_academico_id"
+        ],
+        "title": "AlumnoCreado"
+      },
       "AlumnoDelGrupo": {
         "properties": {
           "alumno_id": {
@@ -2813,16 +4097,125 @@
           "apellidos": {
             "type": "string",
             "title": "Apellidos"
+          },
+          "inscripcion_id": {
+            "type": "integer",
+            "title": "Inscripcion Id"
+          },
+          "parcial1": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parcial1"
+          },
+          "parcial2": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parcial2"
+          },
+          "parcial3": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parcial3"
+          },
+          "final": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Final"
           }
         },
         "type": "object",
         "required": [
           "alumno_id",
           "nombre",
-          "apellidos"
+          "apellidos",
+          "inscripcion_id"
         ],
         "title": "AlumnoDelGrupo",
         "description": "Sin matrícula: en la base solo está su seudónimo, que no le sirve al profesor."
+      },
+      "AlumnoNuevo": {
+        "properties": {
+          "correo": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 5,
+            "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
+            "title": "Correo"
+          },
+          "contrasena": {
+            "type": "string",
+            "maxLength": 72,
+            "minLength": 8,
+            "title": "Contrasena"
+          },
+          "carrera_id": {
+            "type": "integer",
+            "maximum": 9.223372036854776e+18,
+            "exclusiveMinimum": 0.0,
+            "title": "Carrera Id"
+          },
+          "matricula": {
+            "type": "string",
+            "maxLength": 20,
+            "minLength": 3,
+            "pattern": "^[A-Za-z0-9-]+$",
+            "title": "Matricula"
+          },
+          "semestre": {
+            "type": "integer",
+            "maximum": 12.0,
+            "minimum": 1.0,
+            "title": "Semestre"
+          },
+          "nombre": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Nombre"
+          },
+          "apellidos": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Apellidos"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "correo",
+          "contrasena",
+          "carrera_id",
+          "matricula",
+          "semestre",
+          "nombre",
+          "apellidos"
+        ],
+        "title": "AlumnoNuevo"
       },
       "ArchivoNuevo": {
         "properties": {
@@ -3129,6 +4522,34 @@
           "motivo"
         ],
         "title": "CampoInvalido"
+      },
+      "Carrera": {
+        "properties": {
+          "carrera_id": {
+            "type": "integer",
+            "title": "Carrera Id"
+          },
+          "clave": {
+            "type": "string",
+            "title": "Clave"
+          },
+          "nombre": {
+            "type": "string",
+            "title": "Nombre"
+          },
+          "centro_academico_id": {
+            "type": "integer",
+            "title": "Centro Academico Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "carrera_id",
+          "clave",
+          "nombre",
+          "centro_academico_id"
+        ],
+        "title": "Carrera"
       },
       "Conversacion": {
         "properties": {
@@ -4118,6 +5539,123 @@
         ],
         "title": "ExamenNuevo"
       },
+      "GrupoAdmin": {
+        "properties": {
+          "grupo_id": {
+            "type": "integer",
+            "title": "Grupo Id"
+          },
+          "materia_id": {
+            "type": "integer",
+            "title": "Materia Id"
+          },
+          "materia": {
+            "type": "string",
+            "title": "Materia"
+          },
+          "periodo_id": {
+            "type": "integer",
+            "title": "Periodo Id"
+          },
+          "periodo": {
+            "type": "string",
+            "title": "Periodo"
+          },
+          "profesor_id": {
+            "type": "integer",
+            "title": "Profesor Id"
+          },
+          "profesor": {
+            "type": "string",
+            "title": "Profesor"
+          },
+          "centro_academico_id": {
+            "type": "integer",
+            "title": "Centro Academico Id"
+          },
+          "clave": {
+            "type": "string",
+            "title": "Clave"
+          },
+          "cupo": {
+            "type": "integer",
+            "title": "Cupo"
+          },
+          "inscritos": {
+            "type": "integer",
+            "title": "Inscritos"
+          },
+          "horarios": {
+            "items": {
+              "$ref": "#/components/schemas/HorarioDeGrupo"
+            },
+            "type": "array",
+            "title": "Horarios",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "grupo_id",
+          "materia_id",
+          "materia",
+          "periodo_id",
+          "periodo",
+          "profesor_id",
+          "profesor",
+          "centro_academico_id",
+          "clave",
+          "cupo",
+          "inscritos"
+        ],
+        "title": "GrupoAdmin"
+      },
+      "GrupoCambios": {
+        "properties": {
+          "profesor_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9.223372036854776e+18,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profesor Id"
+          },
+          "clave": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 5,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clave"
+          },
+          "cupo": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 500.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cupo"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "GrupoCambios"
+      },
       "GrupoDelProfesor": {
         "properties": {
           "grupo_id": {
@@ -4161,6 +5699,59 @@
         ],
         "title": "GrupoDelProfesor"
       },
+      "GrupoNuevo": {
+        "properties": {
+          "materia_id": {
+            "type": "integer",
+            "maximum": 9.223372036854776e+18,
+            "exclusiveMinimum": 0.0,
+            "title": "Materia Id"
+          },
+          "periodo_id": {
+            "type": "integer",
+            "maximum": 9.223372036854776e+18,
+            "exclusiveMinimum": 0.0,
+            "title": "Periodo Id"
+          },
+          "profesor_id": {
+            "type": "integer",
+            "maximum": 9.223372036854776e+18,
+            "exclusiveMinimum": 0.0,
+            "title": "Profesor Id"
+          },
+          "clave": {
+            "type": "string",
+            "maxLength": 5,
+            "minLength": 1,
+            "title": "Clave"
+          },
+          "cupo": {
+            "type": "integer",
+            "maximum": 500.0,
+            "minimum": 1.0,
+            "title": "Cupo"
+          },
+          "horarios": {
+            "items": {
+              "$ref": "#/components/schemas/HorarioNuevo"
+            },
+            "type": "array",
+            "maxItems": 14,
+            "title": "Horarios",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "materia_id",
+          "periodo_id",
+          "profesor_id",
+          "clave",
+          "cupo"
+        ],
+        "title": "GrupoNuevo"
+      },
       "Horario": {
         "properties": {
           "dia_semana": {
@@ -4197,6 +5788,89 @@
           "aula"
         ],
         "title": "Horario"
+      },
+      "HorarioDeGrupo": {
+        "properties": {
+          "horario_id": {
+            "type": "integer",
+            "title": "Horario Id"
+          },
+          "dia_semana": {
+            "type": "integer",
+            "title": "Dia Semana"
+          },
+          "hora_inicio": {
+            "type": "string",
+            "format": "time",
+            "title": "Hora Inicio"
+          },
+          "hora_fin": {
+            "type": "string",
+            "format": "time",
+            "title": "Hora Fin"
+          },
+          "aula": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aula"
+          }
+        },
+        "type": "object",
+        "required": [
+          "horario_id",
+          "dia_semana",
+          "hora_inicio",
+          "hora_fin",
+          "aula"
+        ],
+        "title": "HorarioDeGrupo"
+      },
+      "HorarioNuevo": {
+        "properties": {
+          "dia_semana": {
+            "type": "integer",
+            "maximum": 7.0,
+            "minimum": 1.0,
+            "title": "Dia Semana"
+          },
+          "hora_inicio": {
+            "type": "string",
+            "format": "time",
+            "title": "Hora Inicio"
+          },
+          "hora_fin": {
+            "type": "string",
+            "format": "time",
+            "title": "Hora Fin"
+          },
+          "aula": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aula"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "dia_semana",
+          "hora_inicio",
+          "hora_fin"
+        ],
+        "title": "HorarioNuevo"
       },
       "InscripcionCreada": {
         "properties": {
@@ -4354,6 +6028,51 @@
         ],
         "title": "Login",
         "description": "Solo correo y contraseña. El rol NO se manda: sale de la base."
+      },
+      "Materia": {
+        "properties": {
+          "materia_id": {
+            "type": "integer",
+            "title": "Materia Id"
+          },
+          "carrera_id": {
+            "type": "integer",
+            "title": "Carrera Id"
+          },
+          "clave": {
+            "type": "string",
+            "title": "Clave"
+          },
+          "nombre": {
+            "type": "string",
+            "title": "Nombre"
+          },
+          "creditos": {
+            "type": "integer",
+            "title": "Creditos"
+          },
+          "semestre_sugerido": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Semestre Sugerido"
+          }
+        },
+        "type": "object",
+        "required": [
+          "materia_id",
+          "carrera_id",
+          "clave",
+          "nombre",
+          "creditos",
+          "semestre_sugerido"
+        ],
+        "title": "Materia"
       },
       "MateriaBoleta": {
         "properties": {
@@ -4727,6 +6446,36 @@
         "title": "PerfilDeProfesor",
         "description": "Perfil que ve el alumno. Sin foto todavía: la app muestra las iniciales."
       },
+      "Periodo": {
+        "properties": {
+          "periodo_id": {
+            "type": "integer",
+            "title": "Periodo Id"
+          },
+          "clave": {
+            "type": "string",
+            "title": "Clave"
+          },
+          "fecha_inicio": {
+            "type": "string",
+            "format": "date",
+            "title": "Fecha Inicio"
+          },
+          "fecha_fin": {
+            "type": "string",
+            "format": "date",
+            "title": "Fecha Fin"
+          }
+        },
+        "type": "object",
+        "required": [
+          "periodo_id",
+          "clave",
+          "fecha_inicio",
+          "fecha_fin"
+        ],
+        "title": "Periodo"
+      },
       "PreguntaNueva": {
         "properties": {
           "enunciado": {
@@ -4822,6 +6571,162 @@
         ],
         "title": "PreguntaVisible"
       },
+      "ProfesorAdmin": {
+        "properties": {
+          "profesor_id": {
+            "type": "integer",
+            "title": "Profesor Id"
+          },
+          "usuario_id": {
+            "type": "integer",
+            "title": "Usuario Id"
+          },
+          "correo": {
+            "type": "string",
+            "title": "Correo"
+          },
+          "activo": {
+            "type": "boolean",
+            "title": "Activo"
+          },
+          "centro_academico_id": {
+            "type": "integer",
+            "title": "Centro Academico Id"
+          },
+          "num_empleado": {
+            "type": "string",
+            "title": "Num Empleado"
+          },
+          "nombre": {
+            "type": "string",
+            "title": "Nombre"
+          },
+          "apellidos": {
+            "type": "string",
+            "title": "Apellidos"
+          }
+        },
+        "type": "object",
+        "required": [
+          "profesor_id",
+          "usuario_id",
+          "correo",
+          "activo",
+          "centro_academico_id",
+          "num_empleado",
+          "nombre",
+          "apellidos"
+        ],
+        "title": "ProfesorAdmin"
+      },
+      "ProfesorCambios": {
+        "properties": {
+          "correo": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120,
+                "minLength": 5,
+                "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correo"
+          },
+          "contrasena": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 72,
+                "minLength": 8
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contrasena"
+          },
+          "activo": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Activo"
+          },
+          "num_empleado": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 12,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9-]+$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Num Empleado"
+          },
+          "nombre": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nombre"
+          },
+          "apellidos": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Apellidos"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ProfesorCambios"
+      },
+      "ProfesorCreado": {
+        "properties": {
+          "profesor_id": {
+            "type": "integer",
+            "title": "Profesor Id"
+          },
+          "usuario_id": {
+            "type": "integer",
+            "title": "Usuario Id"
+          },
+          "centro_academico_id": {
+            "type": "integer",
+            "title": "Centro Academico Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "profesor_id",
+          "usuario_id",
+          "centro_academico_id"
+        ],
+        "title": "ProfesorCreado"
+      },
       "ProfesorDeMateria": {
         "properties": {
           "profesor_id": {
@@ -4849,6 +6754,59 @@
           "correo"
         ],
         "title": "ProfesorDeMateria"
+      },
+      "ProfesorNuevo": {
+        "properties": {
+          "correo": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 5,
+            "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
+            "title": "Correo"
+          },
+          "contrasena": {
+            "type": "string",
+            "maxLength": 72,
+            "minLength": 8,
+            "title": "Contrasena"
+          },
+          "centro_academico_id": {
+            "type": "integer",
+            "maximum": 9.223372036854776e+18,
+            "exclusiveMinimum": 0.0,
+            "title": "Centro Academico Id"
+          },
+          "num_empleado": {
+            "type": "string",
+            "maxLength": 12,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9-]+$",
+            "title": "Num Empleado"
+          },
+          "nombre": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Nombre"
+          },
+          "apellidos": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Apellidos"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "correo",
+          "contrasena",
+          "centro_academico_id",
+          "num_empleado",
+          "nombre",
+          "apellidos"
+        ],
+        "title": "ProfesorNuevo"
       },
       "PromedioMateria": {
         "properties": {
