@@ -182,10 +182,25 @@ def test_mis_datos(e):
 def test_boleta(e):
     e.alumnos.boleta.return_value = [MateriaBoleta(
         inscripcion_id=1, materia_clave="M01", materia="Bases", parcial1=8, parcial2=None,
-        parcial3=None, promedio_parciales=8, final=None)]
+        parcial3=None, promedio_parciales=None, final=None, parciales_capturados=1)]
     r = e.como(ALUMNO).get("/alumno/boleta")
     assert r.status_code == 200 and r.json()[0]["materia"] == "Bases"
     e.alumnos.boleta.assert_called_once_with(ALUMNO)
+
+
+def test_boleta_dice_si_el_promedio_esta_incompleto(e):
+    # db/17: con un solo parcial (aunque sea 10) no hay promedio y se marca incompleto.
+    e.alumnos.boleta.return_value = [
+        MateriaBoleta(inscripcion_id=1, materia_clave="M01", materia="Bases", parcial1=10,
+                      parcial2=None, parcial3=None, promedio_parciales=None, final=None,
+                      parciales_capturados=1),
+        MateriaBoleta(inscripcion_id=2, materia_clave="M02", materia="Redes", parcial1=10,
+                      parcial2=6, parcial3=5, promedio_parciales=7, final=None,
+                      parciales_capturados=3)]
+    uno, tres = e.como(ALUMNO).get("/alumno/boleta").json()
+    assert uno["promedio_parciales"] is None and uno["parciales_capturados"] == 1
+    assert uno["estado_promedio"] == "incompleto"
+    assert tres["promedio_parciales"] == 7 and tres["estado_promedio"] == "completo"
 
 
 def test_pendientes(e):

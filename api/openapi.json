@@ -5992,6 +5992,22 @@
               }
             ],
             "title": "Final"
+          },
+          "parciales_capturados": {
+            "type": "integer",
+            "maximum": 3.0,
+            "minimum": 0.0,
+            "title": "Parciales Capturados"
+          },
+          "estado_promedio": {
+            "type": "string",
+            "enum": [
+              "completo",
+              "incompleto"
+            ],
+            "title": "Estado Promedio",
+            "description": "'incompleto' mientras falte algún parcial (el promedio viene null).",
+            "readOnly": true
           }
         },
         "type": "object",
@@ -6003,7 +6019,9 @@
           "parcial2",
           "parcial3",
           "promedio_parciales",
-          "final"
+          "final",
+          "parciales_capturados",
+          "estado_promedio"
         ],
         "title": "MateriaBoleta"
       },

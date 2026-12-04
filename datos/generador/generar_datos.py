@@ -54,6 +54,9 @@ MATERIAS_POR_ALUMNO = 5
 CUPO_GRUPO = 40
 TAREAS_POR_GRUPO = 6
 DIAS_ASISTENCIA = 4
+# Periodo actual: parte de las inscripciones ya tiene el tercer parcial. Con 3 parciales
+# hay promedio; con 2 la boleta sale "incompleto" (db/17). Así la demo muestra los dos casos.
+PCT_TERCER_PARCIAL = 0.70
 
 TABLAS = [
     "notificacion", "mensaje", "participante_conversacion", "conversacion",
@@ -255,7 +258,9 @@ def grupos_e_inscripciones(cur: psycopg.Cursor, ctx: Contexto, rng: random.Rando
 
 
 def calificaciones(cur: psycopg.Cursor, ctx: Contexto, rng: random.Random) -> None:
-    """Periodo pasado: 3 parciales y final validada. Periodo actual: 2 parciales."""
+    """Periodo pasado: 3 parciales y final validada. Periodo actual: 2 parciales y,
+    en el PCT_TERCER_PARCIAL de las inscripciones, también el tercero (sale del mismo
+    rng, así que la misma semilla da las mismas inscripciones completas)."""
     def nota() -> float:
         return round(min(10.0, max(0.0, rng.gauss(7.8, 1.6))), 1)
 
@@ -270,7 +275,8 @@ def calificaciones(cur: psycopg.Cursor, ctx: Contexto, rng: random.Random) -> No
             filas += [(inscripcion_id, f"parcial{k}", v, False) for k, v in enumerate(parciales, 1)]
             filas.append((inscripcion_id, "final", round(sum(parciales) / 3, 1), True))
         elif periodo_id == actual:
-            filas += [(inscripcion_id, f"parcial{k}", nota(), False) for k in (1, 2)]
+            capturados = (1, 2, 3) if rng.random() < PCT_TERCER_PARCIAL else (1, 2)
+            filas += [(inscripcion_id, f"parcial{k}", nota(), False) for k in capturados]
     # Los triggers recalculan promedio_parciales y escriben la bitácora.
     cur.executemany(
         "INSERT INTO calificacion (inscripcion_id, tipo, valor, validada) VALUES (%s, %s, %s, %s)",

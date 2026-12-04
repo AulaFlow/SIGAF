@@ -206,8 +206,37 @@ def test_calificaciones_y_entregas_con_inscritos():
     actual = [f for f in filas if f[0] == 11]
     assert [f[1] for f in pasado] == ["parcial1", "parcial2", "parcial3", "final"]
     assert pasado[-1][3] is True                    # la final va validada
-    assert [f[1] for f in actual] == ["parcial1", "parcial2"]
+    assert [f[1] for f in actual][:2] == ["parcial1", "parcial2"]   # el tercero, según el 70 %
+    assert len(actual) in (2, 3) and "final" not in [f[1] for f in actual]
     assert all(0 <= f[2] <= 10 for f in filas)
+
+
+def _parciales_del_periodo_actual(semilla: int, n: int = 1000) -> dict[int, int]:
+    """Cuántos parciales tiene cada una de n inscripciones del periodo actual."""
+    ctx = g.Contexto(periodos={"2026-ENE-JUN": 1, "2026-AGO-DIC": 2})
+
+    class SoloActual(CursorFalso):
+        def fetchall(self):
+            if "FROM inscripcion i JOIN grupo" in self._ultimo:
+                return [(i, 2) for i in range(n)]
+            return []
+
+    cur = SoloActual()
+    g.calificaciones(cur, ctx, random.Random(semilla))
+    return Counter(f[0] for f in cur.lotes["calificacion"])
+
+
+def test_tercer_parcial_en_el_70_por_ciento_del_periodo_actual():
+    # db/17: con 3 parciales hay promedio; con 2, "incompleto". La demo necesita los dos.
+    por_inscripcion = _parciales_del_periodo_actual(2026)
+    assert set(por_inscripcion.values()) == {2, 3}
+    completas = sum(1 for v in por_inscripcion.values() if v == 3)
+    assert 0.65 <= completas / 1000 <= 0.75, completas
+
+
+def test_tercer_parcial_reproducible_con_la_misma_semilla():
+    assert _parciales_del_periodo_actual(2026) == _parciales_del_periodo_actual(2026)
+    assert _parciales_del_periodo_actual(2026) != _parciales_del_periodo_actual(7)
 
 
 def test_entregas_tardias_dentro_del_margen_de_48h():

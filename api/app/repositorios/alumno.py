@@ -6,7 +6,7 @@ SQL_MIS_DATOS = "SELECT alumno_id, nombre, apellidos FROM fn_mis_datos()"
 
 SQL_BOLETA = """
     SELECT inscripcion_id, materia_clave, materia, parcial1, parcial2, parcial3,
-           promedio_parciales, final
+           promedio_parciales, final, parciales_capturados
     FROM v_boleta
     WHERE alumno_id = %s
     ORDER BY materia
