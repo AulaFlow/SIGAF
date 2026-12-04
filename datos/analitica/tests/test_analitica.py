@@ -1,5 +1,6 @@
 """Pruebas del ETL y las gráficas con MongoDB en memoria (mongomock)."""
 
+import logging
 from collections.abc import Iterator
 
 import mongomock
@@ -21,6 +22,7 @@ from analitica.graficas import (
     SinDatosError,
     generar_todas,
 )
+from analitica.riesgo import AlertaRiesgo, AnalisisRiesgo
 
 
 class FuenteFalsa:
@@ -67,9 +69,17 @@ def repo() -> RepositorioMongo:
 
 
 @pytest.fixture
-def repo_lleno(repo: RepositorioMongo) -> RepositorioMongo:
+def repo_solo_etl(repo: RepositorioMongo) -> RepositorioMongo:
+    """Lo que deja el ETL, sin haber corrido 'riesgo'."""
     ProcesoETL(repo, tam_lote=7).ejecutar([FuenteFalsa("A", 1, "CCB"), FuenteFalsa("B", 2, "CCEA", 1000)])
     return repo
+
+
+@pytest.fixture
+def repo_lleno(repo_solo_etl: RepositorioMongo) -> RepositorioMongo:
+    riesgo = AnalisisRiesgo(repo_solo_etl)        # las gráficas 4 y 5 leen riesgo_alumno
+    riesgo.guardar(riesgo.ejecutar())
+    return repo_solo_etl
 
 
 # --- modelos ------------------------------------------------------------------
@@ -136,11 +146,32 @@ def test_filtro_de_periodo(repo_lleno: RepositorioMongo):
 
 # --- archivos -----------------------------------------------------------------
 
-def test_genera_las_tres_graficas(repo_lleno: RepositorioMongo, tmp_path):
+def test_genera_todas_las_graficas(repo_lleno: RepositorioMongo, tmp_path):
     rutas = generar_todas(repo_lleno, tmp_path)
-    assert len(rutas) == len(GRAFICAS) == 3
+    assert len(rutas) == len(GRAFICAS) == 5
     for ruta in rutas:
         assert ruta.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n" and ruta.stat().st_size > 10_000
+
+
+def test_sin_riesgo_se_salta_las_graficas_de_riesgo_con_aviso(repo_solo_etl: RepositorioMongo, tmp_path,
+                                                             caplog):
+    with caplog.at_level(logging.WARNING, logger="analitica.graficas"):
+        rutas = generar_todas(repo_solo_etl, tmp_path)
+    assert [r.name for r in rutas] == [cls.archivo for cls in GRAFICAS if not cls.opcional]
+    assert len(rutas) == 3
+    avisos = [r.getMessage() for r in caplog.records]
+    assert len(avisos) == 2 and all("riesgo_alumno" in a and "analitica riesgo" in a for a in avisos)
+
+
+def test_riesgo_de_otro_periodo_si_falla(repo_solo_etl: RepositorioMongo, tmp_path):
+    # La colección existe pero no trae el periodo pedido: es un error, no algo que saltarse
+    repo_solo_etl.guardar_lote([AlertaRiesgo(1, "2026-ENE-JUN", 1, "CCB", 8.0, 0.0, 0, "verde", "")])
+    with pytest.raises(SinDatosError, match="riesgo_alumno"):
+        generar_todas(repo_solo_etl, tmp_path, periodo="2026-AGO-DIC")
+
+
+def test_solo_las_de_riesgo_son_opcionales():
+    assert {cls.__name__ for cls in GRAFICAS if cls.opcional} == {"SemaforoPorCentro", "DispersionRiesgo"}
 
 
 def test_sin_datos_avisa(repo: RepositorioMongo, tmp_path):
