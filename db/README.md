@@ -4,9 +4,9 @@ Scripts SQL (esquema, fragmentación, replicación, triggers), MongoDB y `docker
 
 ## Orden de carga
 
-`01_tablas` → `02_indices` → `03_funciones_triggers` → `05_seguridad` → `06_credenciales` → `07_margen_entrega` → `08_permisos_admin` → `09_bitacora_acceso` → `10_examenes` → `11_asistencia_sin_fecha_futura` → `12_mensajeria` → `13_estado_copia` → `14_decision_2pc`.
-`08_permisos_admin.sql` da a la API el permiso de `fn_datos_alumno` (D12); `10_examenes.sql` agrega los exámenes de archivo y de varias correctas (#7); `11_asistencia_sin_fecha_futura.sql` impide pasar lista con fecha futura (hora de México); `12_mensajeria.sql` guarda la pareja alumno–profesor de los directos y deja una sola conversación por grupo y por pareja (#7). `13_estado_copia.sql` le dice a la API qué tan al día está la copia de un fragmento (D20). `14_decision_2pc.sql` guarda la decisión del commit en dos fases (D20).
-`pruebas.sql` (P1–P15) y luego `pruebas_seguridad.sql` (S1–S11) se corren sobre una base recién cargada.
+`01_tablas` → `02_indices` → `03_funciones_triggers` → `05_seguridad` → `06_credenciales` → `07_margen_entrega` → `08_permisos_admin` → `09_bitacora_acceso` → `10_examenes` → `11_asistencia_sin_fecha_futura` → `12_mensajeria` → `13_estado_copia` → `14_decision_2pc` → `15_reglas_academicas`.
+`08_permisos_admin.sql` da a la API el permiso de `fn_datos_alumno` (D12); `10_examenes.sql` agrega los exámenes de archivo y de varias correctas (#7); `11_asistencia_sin_fecha_futura.sql` impide pasar lista con fecha futura (hora de México); `12_mensajeria.sql` guarda la pareja alumno–profesor de los directos y deja una sola conversación por grupo y por pareja (#7). `13_estado_copia.sql` le dice a la API qué tan al día está la copia de un fragmento (D20). `14_decision_2pc.sql` guarda la decisión del commit en dos fases (D20). `15_reglas_academicas.sql` agrega `bitacora_calificacion_entrega` (cada cambio de calificación de `entrega` y `entrega_examen`), hace que `bitacora_calificacion` registre también la validación (operación `V`) y guarda quién hizo el cambio con `session_user` (antes quedaba `postgres`).
+`pruebas.sql` (P1–P15), luego `pruebas_seguridad.sql` (S1–S11) y `pruebas_reglas_academicas.sql` (R1–R7) se corren sobre una base recién cargada.
 
 ## Cuentas para probar el inicio de sesión (`pruebas.sql`, #11)
 

@@ -35,6 +35,10 @@ class InscripcionDuplicadaError(RegistroDuplicadoError):
     """El alumno ya está inscrito en esa materia en el periodo."""
 
 
+class FinalValidadaError(ReglaDeNegocioError):
+    """Se intentó corregir una calificación final que el profesor ya validó."""
+
+
 class EntregaFueraDeTiempoError(ReglaDeNegocioError):
     """La entrega llegó después de fecha_limite + margen_tardia (SQLSTATE SG001)."""
 
