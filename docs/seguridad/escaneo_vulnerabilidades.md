@@ -3,12 +3,7 @@
 Lineamientos IV-d: escaneo de la API publicada por HTTPS y de los puertos del sistema,
 hallazgos y corrección. Responsable: **Salvador**.
 
-> **Estado: borrador.** La IA levantó los **hechos** del reporte de ZAP (qué alerta, dónde y
-> por qué) y propuso la corrección en HAProxy. La sección 7 (nmap) la armó la IA con lo que
-> ya estaba en el repo del #43 y D19 (la bitácora de IA, `docs/decisiones.md` y los compose);
-> las salidas originales de nmap están fuera del repo porque traen IPs. Lo marcado con ✍️ lo
-> decide y redacta Salvador: la valoración de cada hallazgo, la decisión sobre `/docs`
-> (sección 4) y las conclusiones. Quitar este aviso cuando esté revisado.
+> La IA levantó los hechos, buscó las fuentes y propuso valores; Salvador los revisó y aceptó (ver bitácora).
 
 ## 1. Qué se escaneó
 
@@ -66,11 +61,11 @@ respuestas HTML; las respuestas JSON de la API tampoco traían esos encabezados 
 el 8443, que está abierto a la red (`db/docker-compose.yml`, servicio `https`). `/openapi.json`
 entrega el mapa completo de la API: rutas, parámetros y esquemas, incluidas las 16 de `/admin`.
 
-✍️ Valoración: confirmar o ajustar el riesgo de cada hallazgo para SIGAF (p. ej., el clickjacking
-en una API que solo responde JSON pesa menos que en una página con botones) y si alguno se
-acepta como riesgo residual.
+**Valoración de Salvador:** se mantienen los riesgos de ZAP, salvo **H2 (clickjacking), que baja a
+Bajo**: una API que solo responde JSON, sin botones, apenas tiene superficie para clickjacking.
+Ninguno queda como riesgo residual salvo H10 (sección 6).
 
-## 4. Decisión ✍️: qué hacer con `/docs`, `/redoc` y `/openapi.json`
+## 4. Decisión: qué hacer con `/docs`, `/redoc` y `/openapi.json`
 
 H3 y H4 no se arreglan con encabezados: vienen del HTML que genera FastAPI. Opciones:
 
@@ -83,7 +78,8 @@ H3 y H4 no se arreglan con encabezados: vienen del HTML que genera FastAPI. Opci
 La opción A es la que está aplicada en `infra/https/haproxy.cfg` y la que mide el segundo
 escaneo (sección 6). Si Salvador elige B o C, hay que revertir esas líneas y volver a escanear.
 
-✍️ **Decisión de Salvador:** opción ___, porque ___________.
+**Decisión de Salvador:** opción **A**, porque ya está aplicada y medida, quita H3, H4 y H12, y no
+publica el mapa de `/admin`; Swagger sigue disponible en `127.0.0.1:8000` en la PC que corre el stack.
 
 ## 5. Corrección propuesta en HAProxy
 
@@ -165,8 +161,8 @@ Quedan dos alertas informativas, las dos de caché:
 - **Re-examine Cache-control Directives (10015)**, Info (baja), en `/health`, evidencia `no-store`.
   La regla busca la combinación `no-cache, no-store, must-revalidate`. Según la RFC 9111,
   `no-store` solo ya impide guardar la respuesta, así que las otras dos directivas no cambian
-  nada en navegadores actuales. ✍️ Decidir si se acepta como está o si se pone la combinación
-  completa en HAProxy para que desaparezca.
+  nada en navegadores actuales. **Decisión de Salvador:** se acepta como está; agregar las otras
+  directivas solo callaría una alerta informativa.
 
 ### Cuidado al leer los PASS
 
@@ -188,7 +184,7 @@ que cambió la caché (H10, H11).
 | H5–H7 COEP / COOP / CORP | Bajo | Corregido | `encabezados_despues.txt` |
 | H8 Permissions-Policy | Bajo | Corregido | `encabezados_despues.txt` |
 | H9 X-Content-Type-Options | Bajo | Corregido | `encabezados_despues.txt` |
-| H10 Re-examine Cache-control | Info (baja) | Sigue, Info (baja), evidencia `no-store` | `zap_despues.json` (10015) ✍️ |
+| H10 Re-examine Cache-control | Info (baja) | Sigue, Info (baja), evidencia `no-store` | `zap_despues.json` (10015); aceptado |
 | H11 Storable and Cacheable | Info (media) | Corregido: ahora "Non-Storable Content" | `zap_despues.json` (10049-1) |
 | H12 Modern Web App | Info | Ya no aplica: `/docs` cerrado | `zap_despues.json` (PASS 10109) |
 | Adicional: `/openapi.json` y `/redoc` expuestos | — | Corregido: 404 en el 8443 | `encabezados_despues.txt` |
@@ -207,8 +203,9 @@ docker run --rm --add-host host.docker.internal:host-gateway -v "${PWD}:/zap/wrk
 ```
 
 Sin token, casi todas las rutas responderán 401/403; para revisar lo que hay detrás del login hay
-que pasarle un JWT de una cuenta de prueba (`-z "-config replacer..."`). ✍️ Decidir si entra en el
-alcance.
+que pasarle un JWT de una cuenta de prueba (`-z "-config replacer..."`). **Decisión de Salvador:**
+queda fuera del alcance y se documenta como límite: las reglas activas mandan escrituras a la
+base de la demo, y además hace falta un JWT.
 
 ## 7. Escaneo de puertos (nmap, #43 y D19)
 
@@ -229,7 +226,7 @@ de `pg_hba`). Ninguno es la IP de un equipo.
 |---|---|---|
 | La Fedora | `<IP LAN de la Mac>` | Qué publica la Mac a cualquiera de la misma red (casa o escuela) |
 | La Fedora | `<IP VPN de la Mac>` | Qué deja pasar la ACL de Tailscale |
-| Otro equipo (✍️ confirmar con Ricardo cuál) | `<IP LAN de la Fedora>` y `<IP VPN de la Fedora>` | El sshd de la Fedora en la LAN y por la VPN |
+| Otro equipo (**Por verificar con Ricardo** cuál) | `<IP LAN de la Fedora>` y `<IP VPN de la Fedora>` | El sshd de la Fedora en la LAN y por la VPN |
 
 Puertos de interés: 5432-5435 (HAProxy de la base, un puerto por fragmento y papel), 7000
 (tablero de HAProxy), 22 (sshd de la Fedora).
@@ -280,13 +277,15 @@ nmap -Pn -sV --script ssl-enum-ciphers -p 8443 <IP LAN de la Mac>
 Antes de guardar la salida en `evidencias/nmap/`, reemplazar las IPs por los marcadores de
 arriba (por ejemplo, con `sed`), o dejarla fuera del repo como en el #43.
 
-✍️ **Decisión de Salvador:** ¿se repite nmap con la topología de D20 antes de la defensa? ¿Se
-guarda la salida anonimizada en el repo o fuera, como en el #43? ___________
+**Por verificar con Ricardo:** repetir nmap con la topología de D20 antes de la defensa, con la
+salida fuera del repo como en el #43.
 
-✍️ **Valoración de Salvador:** riesgo residual de N5 (AirPlay) y N6 (FedoraWorkstation), y si
-el 8443 abierto en todas las interfaces es aceptable para la demo. ___________
+**Valoración de Salvador:** N5 se acepta (es AirPlay de macOS, ajeno a SIGAF; se apaga en la Mac
+para la demo). N6 se acepta y queda documentado (D19). El 8443 abierto en todas las interfaces
+es aceptable: es la única puerta de la app, con TLS, encabezados de seguridad y JWT.
 
-## 8. Conclusiones ✍️
+## 8. Conclusiones
 
-(Riesgo residual aceptado, qué queda pendiente y relación con `analisis_riesgos.md`; incluir
-lo de nmap de la sección 7.)
+ZAP pasó de 3 medios y 6 bajos a 0 cerrando `/docs` y poniendo encabezados en HAProxy. nmap
+cerró la base, el tablero y SSH en la LAN. Quedan dos límites: ZAP no revisó las rutas con login
+y nmap no se repitió tras D20.
