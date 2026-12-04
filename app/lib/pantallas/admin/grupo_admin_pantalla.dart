@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../repositorios/admin_repositorio.dart';
+import '../../widgets/aviso_copia.dart';
 import '../../widgets/estado.dart';
 import '../examenes/comun_examenes.dart';
 import 'comun_admin.dart';
@@ -59,97 +60,105 @@ class _GrupoAdminState extends State<GrupoAdminPantalla>
       backgroundColor: Colors.white,
       surfaceTintColor: Colors.white,
     ),
-    body: FutureBuilder<Json>(
-      future: futuro,
-      builder: (context, snap) {
-        if (snap.connectionState != ConnectionState.done) {
-          return const Center(child: CircularProgressIndicator());
-        }
-        if (snap.hasError) {
-          return MensajeError(texto: '${snap.error}', reintentar: recargar);
-        }
-        final g = snap.data!;
-        final horarios = listaDe(g['horarios']);
-        return ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            Tarjeta(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '${g['materia']} · ${g['clave']}',
-                    style: const TextStyle(
-                      color: oscuro,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 18,
+    body: ConAvisoCopia(
+      child: FutureBuilder<Json>(
+        future: futuro,
+        builder: (context, snap) {
+          if (snap.connectionState != ConnectionState.done) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (snap.hasError) {
+            return MensajeError(
+              texto: textoDeError(snap.error),
+              reintentar: recargar,
+            );
+          }
+          final g = snap.data!;
+          final horarios = listaDe(g['horarios']);
+          return ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              Tarjeta(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${g['materia']} · ${g['clave']}',
+                      style: const TextStyle(
+                        color: oscuro,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 18,
+                      ),
                     ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '${g['periodo']} · ${g['profesor']} · '
+                      '${centro(g['centro_academico_id'])}',
+                      style: const TextStyle(color: gris),
+                    ),
+                    const SizedBox(height: 10),
+                    Etiqueta(
+                      '${g['inscritos']} de ${g['cupo']} inscritos',
+                      cian,
+                      icono: Icons.person_rounded,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: () => editar(g),
+                    icon: const Icon(Icons.edit_rounded),
+                    label: const Text('Editar'),
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '${g['periodo']} · ${g['profesor']} · '
-                    '${centro(g['centro_academico_id'])}',
-                    style: const TextStyle(color: gris),
+                  OutlinedButton.icon(
+                    onPressed: () => dialogo(
+                      HorarioDialogo(grupoId: widget.grupoId),
+                      'Horario agregado',
+                    ),
+                    icon: const Icon(Icons.schedule_rounded),
+                    label: const Text('Agregar horario'),
                   ),
-                  const SizedBox(height: 10),
-                  Etiqueta(
-                    '${g['inscritos']} de ${g['cupo']} inscritos',
-                    cian,
-                    icono: Icons.person_rounded,
+                  FilledButton.icon(
+                    onPressed: () => dialogo(
+                      InscribirDialogo(grupoId: widget.grupoId),
+                      'Alumno inscrito',
+                    ),
+                    icon: const Icon(Icons.person_add_alt_1_rounded),
+                    label: const Text('Inscribir alumno'),
                   ),
                 ],
               ),
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 10,
-              runSpacing: 10,
-              children: [
-                OutlinedButton.icon(
-                  onPressed: () => editar(g),
-                  icon: const Icon(Icons.edit_rounded),
-                  label: const Text('Editar'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: () => dialogo(
-                    HorarioDialogo(grupoId: widget.grupoId),
-                    'Horario agregado',
-                  ),
-                  icon: const Icon(Icons.schedule_rounded),
-                  label: const Text('Agregar horario'),
-                ),
-                FilledButton.icon(
-                  onPressed: () => dialogo(
-                    InscribirDialogo(grupoId: widget.grupoId),
-                    'Alumno inscrito',
-                  ),
-                  icon: const Icon(Icons.person_add_alt_1_rounded),
-                  label: const Text('Inscribir alumno'),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            const Titulo('Horario'),
-            const SizedBox(height: 8),
-            if (horarios.isEmpty)
-              const Vacio(Icons.schedule_outlined, 'Sin horario todavía')
-            else
-              for (final h in horarios)
-                Card(
-                  child: ListTile(
-                    leading: const Icon(Icons.schedule_rounded, color: violeta),
-                    title: Text(
-                      '${nombreDia(h['dia_semana'])} '
-                      '${hora(h['hora_inicio'])}–${hora(h['hora_fin'])}',
-                    ),
-                    subtitle: Text(
-                      h['aula'] == null ? 'Sin aula' : 'Aula ${h['aula']}',
+              const SizedBox(height: 16),
+              const Titulo('Horario'),
+              const SizedBox(height: 8),
+              if (horarios.isEmpty)
+                const Vacio(Icons.schedule_outlined, 'Sin horario todavía')
+              else
+                for (final h in horarios)
+                  Card(
+                    child: ListTile(
+                      leading: const Icon(
+                        Icons.schedule_rounded,
+                        color: violeta,
+                      ),
+                      title: Text(
+                        '${nombreDia(h['dia_semana'])} '
+                        '${hora(h['hora_inicio'])}–${hora(h['hora_fin'])}',
+                      ),
+                      subtitle: Text(
+                        h['aula'] == null ? 'Sin aula' : 'Aula ${h['aula']}',
+                      ),
                     ),
                   ),
-                ),
-          ],
-        );
-      },
+            ],
+          );
+        },
+      ),
     ),
   );
 }
@@ -212,7 +221,7 @@ class _HorarioDialogoState extends State<HorarioDialogo> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          error = '$e';
+          error = textoDeError(e);
           guardando = false;
         });
       }
@@ -319,7 +328,7 @@ class _InscribirDialogoState extends State<InscribirDialogo> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          error = '$e';
+          error = textoDeError(e);
           guardando = false;
         });
       }
