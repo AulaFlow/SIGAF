@@ -19,18 +19,39 @@ const codigosDeFragmento = {
 class ApiError implements Exception {
   final int status;
   final String mensaje;
-  final String? codigo; // campo "error" de la API
-  final String? detalle; // campo "mensaje" de la API, tal cual
-  ApiError(this.status, this.mensaje, [this.codigo, this.detalle]);
+  final Map<String, String> campos;
+
+  final String? codigo;
+  final String? detalle;
+
+  ApiError(this.status, this.mensaje, [this.codigo, this.detalle])
+    : campos = const {};
+
+  ApiError.conCampos(
+    this.status,
+    this.mensaje, {
+    this.campos = const {},
+    this.codigo,
+    this.detalle,
+  });
+
+  bool get esValidacion => status == 422;
+
+  bool get sinConexion => status == 0;
+
+  String? errorCampo(String campo) => campos[campo];
+
   @override
   String toString() => mensaje;
 }
 
 class ApiCliente {
-  // Un solo cliente para toda la app: reutiliza la conexión TLS y, en Android
-  // y Windows, confía en la CA de SIGAF (cliente_http_io.dart).
+  // Conserva el cliente TLS compartido de main. La inyección es para pruebas.
   static Future<http.Client>? _cliente;
   static Future<http.Client> get cliente => _cliente ??= crearCliente();
+
+  final http.Client? _clienteInyectado;
+  ApiCliente({http.Client? clienteHttp}) : _clienteInyectado = clienteHttp;
 
   // Aviso de "dato de la copia" (D20): lo muestra ConAvisoCopia. Si un
   // fragmento no responde, la API lee de su copia y lo marca en encabezados.
@@ -52,28 +73,56 @@ class ApiCliente {
 
   String? token;
   Future<void> Function()? onUnauthorized;
+
+  Map<String, String> obtenerErroresCampos(dynamic data) {
+    final errores = <String, String>{};
+
+    if (data is! Map || data['campos'] is! List) {
+      return errores;
+    }
+
+    for (final item in data['campos']) {
+      if (item is Map) {
+        final campo = item['campo']?.toString() ?? '';
+        final motivo = item['motivo']?.toString() ?? 'Valor incorrecto';
+
+        if (campo.isNotEmpty) {
+          errores.update(
+            campo,
+            (anterior) => '$anterior. $motivo',
+            ifAbsent: () => motivo,
+          );
+        }
+      }
+    }
+
+    return errores;
+  }
+
   Future<dynamic> request(
     String method,
     String path, [
     Map<String, dynamic>? body,
   ]) async {
+    final tokenSolicitud = token;
     final headers = {
       'Content-Type': 'application/json',
-      if (token != null) 'Authorization': 'Bearer $token',
+      'Accept': 'application/json',
+      if (tokenSolicitud != null) 'Authorization': 'Bearer $tokenSolicitud',
     };
     final uri = Uri.parse('$apiUrl$path');
-    final c = await cliente;
     http.Response r;
     try {
-      r =
-          await (method == 'GET'
-                  ? c.get(uri, headers: headers)
-                  : method == 'PUT'
-                  ? c.put(uri, headers: headers, body: jsonEncode(body))
-                  : method == 'PATCH'
-                  ? c.patch(uri, headers: headers, body: jsonEncode(body))
-                  : c.post(uri, headers: headers, body: jsonEncode(body)))
-              .timeout(const Duration(seconds: 10));
+      final c = _clienteInyectado ?? await cliente;
+      final solicitud = http.Request(method.toUpperCase(), uri);
+      solicitud.headers.addAll(headers);
+      if (body != null) {
+        solicitud.body = jsonEncode(body);
+      }
+      r = await (() async {
+        final respuesta = await c.send(solicitud);
+        return http.Response.fromStream(respuesta);
+      })().timeout(const Duration(seconds: 10));
     } on TimeoutException {
       throw ApiError(0, 'Sin conexión: tiempo agotado');
     } on http.ClientException catch (e) {
@@ -91,23 +140,39 @@ class ApiCliente {
       data = null;
     }
     final aviso = avisoDe(r.headers);
-    if (aviso != null || (method == 'GET' && r.statusCode < 300)) {
+    if (aviso != null ||
+        (method.toUpperCase() == 'GET' && r.statusCode < 300)) {
       avisoCopia.value = aviso;
     }
     if (r.statusCode >= 200 && r.statusCode < 300) return data;
-    if (r.statusCode == 401 && token != null) await onUnauthorized?.call();
-    final codigo = data is Map ? data['error']?.toString() : null;
-    throw ApiError(
+    if (r.statusCode == 401 &&
+        tokenSolicitud != null &&
+        token == tokenSolicitud) {
+      await onUnauthorized?.call();
+    }
+    final campos = r.statusCode == 422
+        ? obtenerErroresCampos(data)
+        : <String, String>{};
+    final String mensaje;
+    if (r.statusCode == 503) {
+      mensaje = 'Servicio no disponible';
+    } else if (r.statusCode == 403) {
+      mensaje = 'No tienes permiso';
+    } else if (data is Map && data['mensaje'] != null) {
+      mensaje = data['mensaje'].toString();
+    } else if (r.statusCode == 422) {
+      mensaje = 'Revisa los campos del formulario';
+    } else if (r.statusCode == 401) {
+      mensaje = 'Credenciales incorrectas o sesión expirada';
+    } else {
+      mensaje = 'Error HTTP ${r.statusCode}';
+    }
+    throw ApiError.conCampos(
       r.statusCode,
-      r.statusCode == 503
-          ? 'Servicio no disponible'
-          : r.statusCode == 403
-          ? 'No tienes permiso'
-          : data is Map && data['mensaje'] != null
-          ? data['mensaje'].toString()
-          : 'Error HTTP ${r.statusCode}',
-      codigo,
-      data is Map ? data['mensaje']?.toString() : null,
+      mensaje,
+      campos: campos,
+      codigo: data is Map ? data['error']?.toString() : null,
+      detalle: data is Map ? data['mensaje']?.toString() : null,
     );
   }
 }
