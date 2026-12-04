@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../widgets/aviso_copia.dart';
 import '../../widgets/estado.dart';
 
 /// Espera un Future y muestra: cargando, el error con "Reintentar", o el
@@ -24,7 +25,10 @@ class Cargar<T> extends StatelessWidget {
         return const Center(child: CircularProgressIndicator());
       }
       if (snap.hasError) {
-        return MensajeError(texto: '${snap.error}', reintentar: reintentar);
+        return MensajeError(
+          texto: textoDeError(snap.error),
+          reintentar: reintentar,
+        );
       }
       return builder(context, snap.data as T);
     },
