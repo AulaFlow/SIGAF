@@ -26,7 +26,6 @@ from .repositorio import RepositorioAnalitico
 from .riesgo import (
     AMARILLO,
     INCUMPLIDAS_AMARILLO,
-    INCUMPLIDAS_ROJO,
     PROMEDIO_AMARILLO,
     PROMEDIO_ROJO,
     ROJO,
@@ -112,8 +111,14 @@ class DistribucionCalificaciones(Grafica):
     coleccion = "historico_calificaciones"
     archivo = "1_distribucion_calificaciones.png"
 
+    def __init__(self, repositorio: RepositorioAnalitico, periodo: str | None = None,
+                 tipo: str | None = None) -> None:
+        super().__init__(repositorio, periodo)
+        self._tipo = tipo          # parcial1, parcial2, parcial3, final o None (todas)
+
     def pipeline(self) -> list[dict[str, Any]]:
-        return [*self._filtro_periodo(), {"$project": {"_id": 0, "valor": 1}}]
+        por_tipo = [{"$match": {"tipo": self._tipo}}] if self._tipo else []
+        return [*self._filtro_periodo(), *por_tipo, {"$project": {"_id": 0, "valor": 1}}]
 
     def dibujar(self, ax: Axes, datos: list[dict[str, Any]]) -> None:
         valores = [d["valor"] for d in datos]
@@ -204,6 +209,46 @@ class EntregasPorCentro(Grafica):
                   labelcolor=TEXTO)
 
 
+class AsistenciaPorMateria(Grafica):
+    """Barras horizontales: las materias con menor asistencia, ponderada por alumnos.
+
+    La usa el tablero de Streamlit; no está en ``GRAFICAS`` (el CLI sigue generando las mismas)."""
+
+    titulo = "Materias con menor asistencia"
+    coleccion = "resumen_grupo"
+    archivo = "asistencia_por_materia.png"
+
+    def __init__(self, repositorio: RepositorioAnalitico, periodo: str | None = None,
+                 cuantas: int = 15) -> None:
+        super().__init__(repositorio, periodo)
+        self._cuantas = cuantas
+
+    def pipeline(self) -> list[dict[str, Any]]:
+        # Ponderada: un grupo de 30 alumnos pesa más que uno de 10 (igual que tablero.asistencia_por_materia)
+        return [
+            *self._filtro_periodo(),
+            {"$match": {"pct_asistencia": {"$ne": None}, "alumnos": {"$gt": 0}}},
+            {"$group": {"_id": "$materia_clave", "materia": {"$first": "$materia"},
+                        "alumnos": {"$sum": "$alumnos"},
+                        "ponderado": {"$sum": {"$multiply": ["$pct_asistencia", "$alumnos"]}}}},
+            {"$project": {"materia": 1, "alumnos": 1, "pct": {"$divide": ["$ponderado", "$alumnos"]}}},
+            {"$sort": {"pct": 1, "_id": 1}},
+            {"$limit": self._cuantas},
+        ]
+
+    def dibujar(self, ax: Axes, datos: list[dict[str, Any]]) -> None:
+        datos = list(reversed(datos))          # la más baja queda arriba
+        etiquetas = [f"{d['_id']} · {d['materia']}"[:42] for d in datos]
+        barras = ax.barh(etiquetas, [d["pct"] for d in datos], color=SERIES[0], height=0.6)
+        for barra, d in zip(barras, datos):
+            ax.text(barra.get_width() + 0.8, barra.get_y() + barra.get_height() / 2,
+                    f"{d['pct']:.1f} %  ({d['alumnos']} alumnos)", va="center", fontsize=8, color=TEXTO_2)
+        ax.set_xlim(0, 115)                    # espacio para la etiqueta de la barra de 100 %
+        ax.set_xticks(range(0, 101, 20))
+        ax.set_xlabel("% de asistencia", color=TEXTO_2)
+        ax.grid(axis="x", color=REJILLA, linewidth=0.8)
+
+
 class SemaforoPorCentro(Grafica):
     """Barras apiladas al 100 %: qué parte de los alumnos de cada centro está en rojo,
     amarillo o verde. Rojo va abajo, pegado a la base, para comparar centros a simple vista."""
@@ -247,7 +292,7 @@ class SemaforoPorCentro(Grafica):
 
 class DispersionRiesgo(Grafica):
     """Un punto por alumno: promedio contra % de entregas incumplidas, con su color de
-    semáforo y las líneas de los umbrales. La esquina de abajo a la derecha es la zona roja."""
+    semáforo y las líneas de los umbrales. La franja de abajo (promedio < 6) es la zona roja."""
 
     titulo = "Promedio contra entregas incumplidas"
     coleccion = "riesgo_alumno"
@@ -261,16 +306,16 @@ class DispersionRiesgo(Grafica):
 
     def dibujar(self, ax: Axes, datos: list[dict[str, Any]]) -> None:
         con_promedio = [d for d in datos if d.get("promedio") is not None]
-        # Zona roja por promedio y entregas (abajo a la derecha), muy tenue: guía, no dato
-        ax.add_patch(Rectangle((INCUMPLIDAS_ROJO, 0), 100 - INCUMPLIDAS_ROJO, PROMEDIO_ROJO,
+        # Zona roja por promedio (toda la franja de abajo), muy tenue: guía, no dato
+        ax.add_patch(Rectangle((0, 0), 100, PROMEDIO_ROJO,
                                color=COLOR_SEMAFORO[ROJO], alpha=0.07, linewidth=0, zorder=0))
-        # Umbrales: rojo con guiones, amarillo punteado
+        # Umbrales: rojo con guiones, amarillo punteado (las entregas solo tienen umbral de amarillo)
         for valor, estilo in ((PROMEDIO_ROJO, "--"), (PROMEDIO_AMARILLO, ":")):
             ax.axhline(valor, color=TEXTO_2, linestyle=estilo, linewidth=1.1, zorder=1)
             ax.text(100, valor, f" {valor:g}", va="center", ha="left", fontsize=8, color=TEXTO_2)
-        for valor, estilo in ((INCUMPLIDAS_ROJO, "--"), (INCUMPLIDAS_AMARILLO, ":")):
-            ax.axvline(valor, color=TEXTO_2, linestyle=estilo, linewidth=1.1, zorder=1)
-            ax.text(valor, 10, f"{valor:g} %", va="bottom", ha="center", fontsize=8, color=TEXTO_2)
+        ax.axvline(INCUMPLIDAS_AMARILLO, color=TEXTO_2, linestyle=":", linewidth=1.1, zorder=1)
+        ax.text(INCUMPLIDAS_AMARILLO, 10, f"{INCUMPLIDAS_AMARILLO:g} %", va="bottom", ha="center", fontsize=8,
+                color=TEXTO_2)
         # Verde primero y rojo al final: los de riesgo quedan encima y no se tapan
         for color in (VERDE, AMARILLO, ROJO):
             puntos = [d for d in con_promedio if d["semaforo"] == color]

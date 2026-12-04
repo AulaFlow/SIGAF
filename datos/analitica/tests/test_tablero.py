@@ -1,5 +1,6 @@
 """Tablero: consultas a MongoDB (mongomock) y la app de Streamlit con AppTest."""
 
+import codecs
 from pathlib import Path
 
 import mongomock
@@ -7,6 +8,8 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from analitica import ActividadAlumno, ProcesoETL, RegistroCalificacion, ResumenGrupo, tablero
+from analitica.graficas import AsistenciaPorMateria, DistribucionCalificaciones
+from analitica.riesgo import COLUMNAS_CSV, AnalisisRiesgo
 from tests.test_analitica import FuenteFalsa, RepositorioEnMemoria
 
 APP = str(Path(__file__).resolve().parent.parent / "tablero_app.py")
@@ -108,9 +111,89 @@ def test_app_muestra_indicadores_y_graficas(monkeypatch, repo):
     at.selectbox[0].select(P).run()
     assert at.metric[0].value == "5" and at.metric[3].value == "10.0 %"
     assert [s.value for s in at.subheader] == ["Asistencia por materia", "Entregas tardías por centro académico",
-                                               "Distribución de calificaciones"]
+                                               "Distribución de calificaciones", "Alumnos en riesgo"]
 
 
 def test_app_sin_datos_avisa(monkeypatch):
     at = _app(monkeypatch, RepositorioEnMemoria(mongomock.MongoClient()["nada"])).run()
     assert not at.exception and "python -m analitica etl" in at.info[0].value
+
+
+# --- gráficas de matplotlib que usa el tablero ------------------------------------
+
+def test_asistencia_por_materia_grafica_pondera_y_ordena(repo):
+    g = AsistenciaPorMateria(repo, P)
+    [bd] = repo.agregar(g.coleccion, g.pipeline())
+    assert bd["_id"] == "BD" and bd["pct"] == pytest.approx(75.0)          # igual que la tabla
+    assert [d["_id"] for d in repo.agregar(g.coleccion, AsistenciaPorMateria(repo, cuantas=1).pipeline())] == ["BD"]
+
+
+def test_distribucion_filtra_por_tipo(repo):
+    g = DistribucionCalificaciones(repo, tipo="final")
+    assert [d["valor"] for d in repo.agregar(g.coleccion, g.pipeline())] == [8.0]
+
+
+# --- alumnos en riesgo ---------------------------------------------------------------
+
+@pytest.fixture
+def repo_riesgo(repo):
+    analisis = AnalisisRiesgo(repo)
+    analisis.guardar(analisis.ejecutar())
+    return repo
+
+
+def test_centros_en_riesgo(repo_riesgo):
+    assert tablero.centros_en_riesgo(repo_riesgo, P) == ["CCB", "CCEA"]
+    assert tablero.centros_en_riesgo(repo_riesgo, "2025-ENE-JUN") == []
+
+
+def test_alumnos_en_riesgo_filtra_y_ordena(repo_riesgo):
+    df = tablero.alumnos_en_riesgo(repo_riesgo, P)
+    assert list(df.columns) == list(COLUMNAS_CSV)
+    # 1 reprueba con 5.99 (rojo, va primero); 2 tiene 6.0 y 3 no entregó nada (amarillos, por promedio)
+    assert df["alumno_id"].tolist() == [1, 2, 3]
+    assert df["semaforo"].tolist() == ["rojo", "amarillo", "amarillo"]
+    assert tablero.alumnos_en_riesgo(repo_riesgo, P, "CCB")["alumno_id"].tolist() == [1, 2]
+    assert not {"nombre", "apellidos", "matricula", "correo"} & set(df.columns)
+
+
+def test_alumnos_en_riesgo_vacio_trae_columnas():
+    vacio = RepositorioEnMemoria(mongomock.MongoClient()["vacio"])
+    df = tablero.alumnos_en_riesgo(vacio)
+    assert df.empty and list(df.columns) == list(COLUMNAS_CSV)
+
+
+def test_csv_de_riesgo(repo_riesgo):
+    datos = tablero.csv_de_riesgo(tablero.alumnos_en_riesgo(repo_riesgo, P))
+    assert datos.startswith(codecs.BOM_UTF8)       # BOM: Excel lee bien los acentos
+    lineas = datos.decode("utf-8-sig").splitlines()
+    assert lineas[0] == ",".join(COLUMNAS_CSV) and len(lineas) == 4
+
+
+def test_app_sin_riesgo_pide_correrlo(monkeypatch, repo):
+    at = _app(monkeypatch, repo).run()
+    assert not at.exception
+    assert any("python -m analitica riesgo" in i.value for i in at.info)
+    assert not at.get("download_button")
+
+
+def test_app_alumnos_en_riesgo(monkeypatch, repo_riesgo):
+    at = _app(monkeypatch, repo_riesgo).run()
+    assert not at.exception
+    assert [m.label for m in at.metric][-3:] == ["🔴 Rojo", "🟡 Amarillo", "🟢 Verde"]
+    assert at.dataframe[-1].value["alumno_id"].tolist() == [1, 2, 3]
+    [boton] = at.get("download_button")
+    assert boton.proto.label == "Descargar CSV"
+
+    at.selectbox[0].select(P).run()
+    at.selectbox[2].select("CCB").run()                       # filtro de centro de la sección
+    assert at.dataframe[-1].value["alumno_id"].tolist() == [1, 2]
+    assert at.get("download_button")[0].proto.label == "Descargar CSV"
+
+
+def test_app_dibuja_las_graficas_de_matplotlib(monkeypatch, repo_riesgo):
+    at = _app(monkeypatch, repo_riesgo).run()
+    assert not at.exception
+    # asistencia, entregas, distribución, semáforo y dispersión: st.pyplot las manda como imágenes
+    assert len(at.get("image")) == 5
+    assert "altair" not in Path(APP).read_text(encoding="utf-8")

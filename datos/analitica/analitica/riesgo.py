@@ -7,8 +7,7 @@ Lee lo que dejó el ETL (no toca PostgreSQL):
 Por alumno y periodo calcula el promedio, el % de entregas incumplidas
 (tardías + no entregadas) y las faltas, y le pone un semáforo:
 
-  rojo      promedio < PROMEDIO_ROJO y % incumplidas > INCUMPLIDAS_ROJO,
-            o faltas >= FALTAS_ROJO
+  rojo      promedio < PROMEDIO_ROJO (reprobando, por sí solo), o faltas >= FALTAS_ROJO
   amarillo  promedio < PROMEDIO_AMARILLO, o % incumplidas > INCUMPLIDAS_AMARILLO,
             o faltas >= FALTAS_AMARILLO
   verde     ninguna de las anteriores
@@ -35,11 +34,11 @@ from .repositorio import RepositorioAnalitico
 # Umbrales del semáforo (ajustables; el equipo decide los valores finales)
 # ---------------------------------------------------------------------------
 PROMEDIO_ROJO = 6.0           # calificación aprobatoria (la misma de graficas.APROBATORIA)
-INCUMPLIDAS_ROJO = 30.0       # % de entregas tardías o no entregadas
 FALTAS_ROJO = 8               # faltas en el periodo, sumando todas sus materias
+# Las entregas incumplidas no dan rojo por sí solas: solo cuentan para amarillo.
 
 PROMEDIO_AMARILLO = 7.0
-INCUMPLIDAS_AMARILLO = 15.0
+INCUMPLIDAS_AMARILLO = 15.0   # % de entregas tardías o no entregadas
 FALTAS_AMARILLO = 4
 
 ROJO, AMARILLO, VERDE = "rojo", "amarillo", "verde"
@@ -78,9 +77,8 @@ def clasificar(promedio: float | None, pct_incumplidas: float, faltas: int) -> t
     """
     hay_promedio = promedio is not None
     rojos = []
-    if hay_promedio and promedio < PROMEDIO_ROJO and pct_incumplidas > INCUMPLIDAS_ROJO:
-        rojos.append(f"promedio {promedio:.2f} < {PROMEDIO_ROJO} y "
-                     f"{pct_incumplidas:.1f} % de entregas incumplidas > {INCUMPLIDAS_ROJO} %")
+    if hay_promedio and promedio < PROMEDIO_ROJO:
+        rojos.append(f"promedio {promedio:.2f} < {PROMEDIO_ROJO}")
     if faltas >= FALTAS_ROJO:
         rojos.append(f"{faltas} faltas >= {FALTAS_ROJO}")
     if rojos:

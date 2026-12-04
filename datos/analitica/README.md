@@ -30,6 +30,10 @@ El ETL usa la cuenta `sigaf_etl_svc`, que no puede leer nombres, usuarios ni men
 - `etl.py`: `ProcesoETL` recorre los fragmentos y escribe en lotes; si un fragmento falla, lanza `ETLError` indicando cuál.
 - `graficas.py`: `Grafica` (plantilla) y una subclase por gráfica (polimorfismo). Cada una define su consulta de agregación en MongoDB y cómo dibujarla. `SemaforoPorCentro` y `DispersionRiesgo` usan los colores de estado (rojo, ámbar, verde) siempre con etiqueta, y en la dispersión también con una forma distinta, para que no dependa solo del color (daltonismo).
 - `riesgo.py`: alerta temprana. `AnalisisRiesgo` lee `actividad_alumno` e `historico_calificaciones`, calcula con pandas y asigna el semáforo con `clasificar()` (función pura); los umbrales son constantes al inicio del archivo. Solo usa `alumno_id`.
+  - **Rojo:** promedio menor a 6.0 (reprobando, por sí solo), o 8 faltas o más en el periodo.
+  - **Amarillo:** promedio menor a 7.0, o más del 15 % de entregas incumplidas (tardías + no entregadas), o 4 faltas o más.
+  - **Verde:** ninguna de las anteriores. Un alumno sin calificaciones no puede ser rojo por promedio; se clasifica por entregas y faltas.
+  - Las entregas incumplidas no dan rojo por sí solas. Las faltas son un conteo absoluto: `actividad_alumno` no trae el total de clases.
 
 ## Uso
 
@@ -130,4 +134,10 @@ streamlit run tablero_app.py
 Solo lee las colecciones que llena el ETL: asistencia por materia (`resumen_grupo`, ponderada por
 alumnos), entregas tardías por centro (`actividad_alumno` no guarda materia) y distribución de
 calificaciones (`historico_calificaciones`), con filtros de periodo y tipo de calificación.
+Las gráficas son las mismas de `graficas.py` (matplotlib, con `st.pyplot`), así el tablero y los PNG
+del CLI se ven igual; `AsistenciaPorMateria` existe solo para el tablero.
+
+La sección **Alumnos en riesgo** lee `riesgo_alumno` (hay que correr antes `python -m analitica riesgo`):
+conteo por color, las dos gráficas de riesgo, la tabla filtrable por centro (el periodo es el filtro de
+arriba) y un botón para descargar el CSV. Solo muestra `alumno_id`.
 Las pruebas usan mongomock y `streamlit.testing.v1.AppTest`.

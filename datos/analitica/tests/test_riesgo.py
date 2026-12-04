@@ -16,7 +16,6 @@ from analitica.riesgo import (
     FALTAS_AMARILLO,
     FALTAS_ROJO,
     INCUMPLIDAS_AMARILLO,
-    INCUMPLIDAS_ROJO,
     PROMEDIO_AMARILLO,
     PROMEDIO_ROJO,
     ROJO,
@@ -84,8 +83,9 @@ def datos():
 # -- clasificar (función pura) -------------------------------------------------
 
 @pytest.mark.parametrize(("promedio", "pct", "faltas", "esperado"), [
-    (5.0, 50.0, 0, ROJO),                       # el ejemplo: promedio < 6 y > 30 % incumplidas
-    (5.0, 10.0, 0, AMARILLO),                   # reprobando pero entrega: amarillo, no rojo
+    (5.0, 50.0, 0, ROJO),                       # reprobando y sin entregar
+    (5.0, 0.0, 0, ROJO),                        # reprobando aunque entregue todo: rojo por sí solo
+    (9.0, 90.0, 0, AMARILLO),                   # muchas entregas incumplidas solas no dan rojo
     (9.0, 0.0, FALTAS_ROJO, ROJO),              # muchas faltas, aunque vaya bien
     (6.5, 0.0, 0, AMARILLO),                    # promedio bajo
     (9.0, 20.0, 0, AMARILLO),                   # entrega tarde con frecuencia
@@ -99,9 +99,10 @@ def test_clasificar(promedio, pct, faltas, esperado):
 
 
 def test_los_limites_son_estrictos_en_promedio_y_porcentaje():
-    # Exactamente 6.0 de promedio o exactamente 30 % no es rojo (dice "menor a" y "más del")
-    assert clasificar(PROMEDIO_ROJO, 50.0, 0)[0] != ROJO
-    assert clasificar(5.0, INCUMPLIDAS_ROJO, 0)[0] != ROJO
+    # Exactamente 6.0 no es rojo ("menor a 6"); exactamente 15 % no es amarillo ("más del 15 %")
+    assert clasificar(PROMEDIO_ROJO, 50.0, 0)[0] == AMARILLO
+    assert clasificar(PROMEDIO_ROJO - 0.01, 0.0, 0)[0] == ROJO
+    assert clasificar(9.0, INCUMPLIDAS_AMARILLO, 0)[0] == VERDE
     # Las faltas sí cuentan desde el umbral
     assert clasificar(9.0, 0.0, FALTAS_ROJO - 1)[0] == AMARILLO
 
@@ -298,7 +299,9 @@ def test_dispersion_colorea_por_semaforo_y_dibuja_umbrales(repo_riesgo):
         horizontales = {ln.get_ydata()[0] for ln in ax.lines if ln.get_ydata()[0] == ln.get_ydata()[1]}
         verticales = {ln.get_xdata()[0] for ln in ax.lines if ln.get_xdata()[0] == ln.get_xdata()[1]}
         assert {PROMEDIO_ROJO, PROMEDIO_AMARILLO} <= horizontales
-        assert {INCUMPLIDAS_ROJO, INCUMPLIDAS_AMARILLO} <= verticales
+        assert verticales == {INCUMPLIDAS_AMARILLO}          # las entregas ya no tienen umbral de rojo
+        [zona] = [p for p in ax.patches if p.get_width() == 100]
+        assert (zona.get_x(), zona.get_y(), zona.get_height()) == (0, 0, PROMEDIO_ROJO)
         assert any("1 alumnos sin calificaciones" in t.get_text() for t in ax.texts)
     finally:
         plt.close(fig)
