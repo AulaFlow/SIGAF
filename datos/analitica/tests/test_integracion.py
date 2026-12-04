@@ -13,6 +13,7 @@ import pytest
 from analitica import ProcesoETL
 from analitica.fuentes import FuentePostgres
 from analitica.graficas import generar_todas
+from analitica.riesgo import AnalisisRiesgo
 from tests.test_analitica import RepositorioEnMemoria
 
 DSN = os.environ.get("SIGAF_DSN_ETL_PRUEBAS")
@@ -28,7 +29,9 @@ def test_etl_real_y_graficas(tmp_path):
     # Ningún documento trae datos personales
     doc = repo.agregar("actividad_alumno", [{"$limit": 1}])[0]
     assert not {"nombre", "apellidos", "matricula", "correo"} & set(doc)
-    assert len(generar_todas(repo, tmp_path)) == 3
+    riesgo = AnalisisRiesgo(repo)
+    riesgo.guardar(riesgo.ejecutar())          # las 2 gráficas de riesgo leen riesgo_alumno
+    assert len(generar_todas(repo, tmp_path)) == 5
 
 
 def test_fuente_fuera_de_with():
