@@ -128,6 +128,28 @@ SQL_VALIDAR_CALIFICACION_FINAL = """
 """
 
 
+# Corregir el valor de un parcial o una final. Dos pasos dentro de la misma transacción:
+# 1) Leer la calificación SOLO si es de una inscripción activa de un grupo del profesor,
+#    con FOR UPDATE: bloquea la fila hasta el final de la transacción, así nadie la valida
+#    entre la revisión y el cambio (un PUT .../validar al mismo tiempo espera su turno).
+# 2) Cambiar el valor. El WHERE repite la regla "final validada no se toca" por si acaso.
+# El cambio queda en bitacora_calificacion (trg_bitacora_calificacion, db/03 y db/15).
+SQL_CALIFICACION_DEL_PROFESOR = """
+    SELECT c.calificacion_id, c.tipo, c.validada
+    FROM calificacion c
+    JOIN inscripcion i ON i.inscripcion_id = c.inscripcion_id
+    JOIN grupo g       ON g.grupo_id = i.grupo_id
+    WHERE c.calificacion_id = %s AND i.estado = 'activa' AND g.profesor_id = %s
+    FOR UPDATE OF c
+"""
+SQL_CORREGIR_CALIFICACION = """
+    UPDATE calificacion
+       SET valor = %s
+     WHERE calificacion_id = %s AND NOT (tipo = 'final' AND validada)
+    RETURNING calificacion_id, inscripcion_id, tipo, valor, validada
+"""
+
+
 class RepositorioProfesor:
     def __init__(self, cur: psycopg.Cursor) -> None:
         self._cur = cur
@@ -174,6 +196,15 @@ class RepositorioProfesor:
     def registrar_calificacion(self, profesor_id: int, inscripcion_id: int, tipo: str,
                                valor: object) -> dict | None:
         self._cur.execute(SQL_REGISTRAR_CALIFICACION, (tipo, valor, inscripcion_id, profesor_id))
+        return self._cur.fetchone()
+
+    def calificacion_del_profesor(self, profesor_id: int, calificacion_id: int) -> dict | None:
+        """La calificación (bloqueada para esta transacción) o None si no es suya."""
+        self._cur.execute(SQL_CALIFICACION_DEL_PROFESOR, (calificacion_id, profesor_id))
+        return self._cur.fetchone()
+
+    def corregir_calificacion(self, calificacion_id: int, valor: object) -> dict | None:
+        self._cur.execute(SQL_CORREGIR_CALIFICACION, (valor, calificacion_id))
         return self._cur.fetchone()
 
     def validar_calificacion_final(self, profesor_id: int, calificacion_id: int) -> dict | None:

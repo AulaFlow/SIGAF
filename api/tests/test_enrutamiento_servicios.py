@@ -5,7 +5,7 @@ from decimal import Decimal
 
 from app.datos.enrutador import BaseDistribuida, Enrutador, armar_fragmentos
 from app.dominio.personas import Alumno, Profesor
-from app.esquemas.calificaciones import CalificacionNueva
+from app.esquemas.calificaciones import CalificacionCorregida, CalificacionNueva
 from app.servicios.alumno import ServicioAlumno
 from app.servicios.profesor import ServicioProfesor
 from tests.fakes import PoolFalso, configuracion
@@ -50,6 +50,18 @@ def test_validar_final_escribe_en_el_fragmento_del_profesor():
         Profesor(2, "p@sigaf.test", 5, centro_academico_id=3), 11)
     assert (pool_a.prestadas, pool_b.prestadas) == (1, 0)
     assert pool_a.conexion.commits == 1
+
+
+def test_corregir_escribe_en_el_fragmento_del_profesor():
+    bd, pool_a, pool_b = _base()
+    pool_a.conexion.cursor_falso.responder(
+        {"calificacion_id": 11, "tipo": "parcial1", "validada": False},
+        {"calificacion_id": 11, "inscripcion_id": 3, "tipo": "parcial1",
+         "valor": Decimal("9"), "validada": False})
+    ServicioProfesor(bd).corregir_calificacion(
+        Profesor(2, "p@sigaf.test", 5, centro_academico_id=3), 11, CalificacionCorregida(valor="9"))
+    assert (pool_a.prestadas, pool_b.prestadas) == (1, 0)
+    assert pool_a.conexion.commits == 1          # lectura con FOR UPDATE y UPDATE: una transacción
 
 
 def test_centro_explicito_gana_sobre_el_de_la_persona():

@@ -3,13 +3,15 @@ from decimal import Decimal
 
 import pytest
 
-from app.dominio.excepciones import NoEncontradoError
+from app.dominio.excepciones import FinalValidadaError, NoEncontradoError
 from app.dominio.personas import Profesor
 from app.esquemas.asistencias import ListaDeAsistencia, hoy_escolar
-from app.esquemas.calificaciones import CalificacionNueva
+from app.esquemas.calificaciones import CalificacionCorregida, CalificacionNueva
 from app.esquemas.entregas import CalificacionDeEntrega
 from app.esquemas.tareas import TareaNueva
 from app.repositorios.profesor import (
+    SQL_CALIFICACION_DEL_PROFESOR,
+    SQL_CORREGIR_CALIFICACION,
     SQL_CREAR_TAREA,
     SQL_CREAR_TAREA_CON_MARGEN,
     SQL_VALIDAR_CALIFICACION_FINAL,
@@ -135,6 +137,62 @@ def test_sql_de_validar_exige_final_activa_y_del_profesor():
                       "g.profesor_id = %s", "i.inscripcion_id = c.inscripcion_id"):
         assert condicion in sql
     assert sql.count("%s") == 2       # todo lo demás es fijo: nada se arma con texto del cliente
+
+
+def _fila(tipo="parcial2", valor="7.50", validada=False):
+    return {"calificacion_id": 11, "inscripcion_id": 3, "tipo": tipo,
+            "valor": Decimal(valor), "validada": validada}
+
+
+@pytest.mark.parametrize(("tipo", "validada"), [("parcial2", False), ("parcial1", True),
+                                                 ("final", False)])
+def test_corregir_parcial_o_final_sin_validar(tipo, validada):
+    # Un parcial se corrige aunque esté "validado": la regla solo protege a la final.
+    srv, cur = servicio({"calificacion_id": 11, "tipo": tipo, "validada": validada},
+                        _fila(tipo, "9.00", validada))
+    r = srv.corregir_calificacion(PROFE, 11, CalificacionCorregida(valor="9"))
+    assert (r.calificacion_id, r.tipo, r.valor) == (11, tipo, 9.0)
+    (sql1, p1), (sql2, p2) = cur.sql_de_negocio()
+    assert (sql1, p1) == (SQL_CALIFICACION_DEL_PROFESOR, (11, 5))   # profesor DEL TOKEN
+    assert (sql2, p2) == (SQL_CORREGIR_CALIFICACION, (Decimal("9"), 11))
+
+
+def test_corregir_final_validada_es_409_y_no_escribe():
+    srv, cur = servicio({"calificacion_id": 11, "tipo": "final", "validada": True})
+    with pytest.raises(FinalValidadaError, match="La final ya está validada"):
+        srv.corregir_calificacion(PROFE, 11, CalificacionCorregida(valor="9"))
+    assert len(cur.sql_de_negocio()) == 1           # solo la lectura: no hubo UPDATE
+
+
+def test_corregir_ajena_o_inactiva_es_404_y_no_escribe():
+    srv, cur = servicio(None)
+    with pytest.raises(NoEncontradoError, match="no es de tus grupos"):
+        srv.corregir_calificacion(PROFE, 11, CalificacionCorregida(valor="9"))
+    assert len(cur.sql_de_negocio()) == 1
+
+
+def test_corregir_si_la_base_no_actualiza_tambien_es_409():
+    # Defensa extra: el UPDATE repite la regla en su WHERE; si no toca la fila, 409.
+    srv, _ = servicio({"calificacion_id": 11, "tipo": "final", "validada": False}, None)
+    with pytest.raises(FinalValidadaError):
+        srv.corregir_calificacion(PROFE, 11, CalificacionCorregida(valor="9"))
+
+
+@pytest.mark.parametrize("valor", ["10.5", "-1", "abc"])
+def test_corregir_valor_fuera_de_escala_no_se_acepta(valor):
+    with pytest.raises(ValueError):
+        CalificacionCorregida(valor=valor)
+
+
+def test_sql_de_corregir_bloquea_y_exige_activa_del_profesor():
+    leer = " ".join(SQL_CALIFICACION_DEL_PROFESOR.split())
+    for condicion in ("c.calificacion_id = %s", "i.estado = 'activa'", "g.profesor_id = %s",
+                      "FOR UPDATE OF c"):
+        assert condicion in leer
+    corregir = " ".join(SQL_CORREGIR_CALIFICACION.split())
+    assert corregir.startswith("UPDATE calificacion SET valor = %s")
+    assert "NOT (tipo = 'final' AND validada)" in corregir
+    assert leer.count("%s") == 2 and corregir.count("%s") == 2
 
 
 FILA_TAREA_GRUPO = {**FILA_TAREA, "entregas": 2, "sin_calificar": 1}

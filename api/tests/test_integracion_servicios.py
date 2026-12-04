@@ -186,10 +186,21 @@ def test_validar_final_la_muestra_en_boleta_y_situacion(bd_real, profesor_y_grup
                 assert repo.validar_calificacion_final(profesor.profesor_id,
                                                        parcial["calificacion_id"]) is None
 
+            # Antes de validar se puede corregir (solo el profesor del grupo la ve)
+            assert repo.calificacion_del_profesor(profesor.profesor_id + 10**9,
+                                                  final["calificacion_id"]) is None
+            assert repo.calificacion_del_profesor(profesor.profesor_id,
+                                                  final["calificacion_id"])["validada"] is False
+            corregida = repo.corregir_calificacion(final["calificacion_id"], 9.5)
+            assert float(corregida["valor"]) == 9.5
+
             validada = repo.validar_calificacion_final(profesor.profesor_id,
                                                        final["calificacion_id"])
             assert validada["validada"] is True and validada["tipo"] == "final"
-            assert final_en_boleta() == 9                          # ahora sí
+            assert final_en_boleta() == 9.5                        # ahora sí, ya corregida
+            # Validada ya no se corrige: el WHERE del UPDATE la deja fuera
+            assert repo.corregir_calificacion(final["calificacion_id"], 5) is None
+            assert final_en_boleta() == 9.5
             assert aprobadas() == antes + 1                         # y cuenta como aprobada
             # Validar otra vez no es error
             assert repo.validar_calificacion_final(profesor.profesor_id,
