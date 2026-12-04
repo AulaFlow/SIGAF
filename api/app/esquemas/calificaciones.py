@@ -28,3 +28,13 @@ class CalificacionRegistrada(Salida):
     tipo: TipoCalificacion
     valor: float
     validada: bool
+
+
+class CalificacionValidada(Salida):
+    """Respuesta de PUT /profesor/calificaciones/{id}/validar: siempre una final validada."""
+
+    calificacion_id: int
+    inscripcion_id: int
+    tipo: Literal["final"]
+    valor: float
+    validada: bool

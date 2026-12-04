@@ -1517,6 +1517,65 @@
         ]
       }
     },
+    "/profesor/calificaciones/{calificacion_id}/validar": {
+      "put": {
+        "tags": [
+          "profesor"
+        ],
+        "summary": "Validar una calificación final",
+        "description": "Solo finales de inscripciones activas de sus grupos. Desde que se valida, cuenta en\nla boleta y la situación académica del alumno. 404 si no existe, no es final o no es suya.",
+        "operationId": "validar_calificacion_final_profesor_calificaciones__calificacion_id__validar_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "calificacion_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "exclusiveMinimum": 0,
+              "title": "Calificacion Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalificacionValidada"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin token o token inválido (inicia sesión en /auth/login)"
+          },
+          "403": {
+            "description": "Tu rol no tiene permiso para esta operación"
+          },
+          "422": {
+            "description": "Datos con formato inválido (campos marcados en 'campos')",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDeValidacion"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo (no se revela cuál de los dos)"
+          }
+        }
+      }
+    },
     "/profesor/grupos/{grupo_id}/resumen": {
       "get": {
         "tags": [
@@ -4354,6 +4413,41 @@
           "validada"
         ],
         "title": "CalificacionRegistrada"
+      },
+      "CalificacionValidada": {
+        "properties": {
+          "calificacion_id": {
+            "type": "integer",
+            "title": "Calificacion Id"
+          },
+          "inscripcion_id": {
+            "type": "integer",
+            "title": "Inscripcion Id"
+          },
+          "tipo": {
+            "type": "string",
+            "const": "final",
+            "title": "Tipo"
+          },
+          "valor": {
+            "type": "number",
+            "title": "Valor"
+          },
+          "validada": {
+            "type": "boolean",
+            "title": "Validada"
+          }
+        },
+        "type": "object",
+        "required": [
+          "calificacion_id",
+          "inscripcion_id",
+          "tipo",
+          "valor",
+          "validada"
+        ],
+        "title": "CalificacionValidada",
+        "description": "Respuesta de PUT /profesor/calificaciones/{id}/validar: siempre una final validada."
       },
       "CampoInvalido": {
         "properties": {

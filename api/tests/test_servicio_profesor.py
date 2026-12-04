@@ -9,7 +9,11 @@ from app.esquemas.asistencias import ListaDeAsistencia, hoy_escolar
 from app.esquemas.calificaciones import CalificacionNueva
 from app.esquemas.entregas import CalificacionDeEntrega
 from app.esquemas.tareas import TareaNueva
-from app.repositorios.profesor import SQL_CREAR_TAREA, SQL_CREAR_TAREA_CON_MARGEN
+from app.repositorios.profesor import (
+    SQL_CREAR_TAREA,
+    SQL_CREAR_TAREA_CON_MARGEN,
+    SQL_VALIDAR_CALIFICACION_FINAL,
+)
 from app.servicios.profesor import ServicioProfesor
 from tests.fakes import bd_falsa
 
@@ -103,6 +107,34 @@ def test_registrar_calificacion_ajena():
     with pytest.raises(NoEncontradoError, match="no es de tus grupos"):
         srv.registrar_calificacion(PROFE, CalificacionNueva(inscripcion_id=3, tipo="final",
                                                             valor="8"))
+
+
+def test_validar_final_propia():
+    srv, cur = servicio({"calificacion_id": 11, "inscripcion_id": 3, "tipo": "final",
+                         "valor": Decimal("8.50"), "validada": True})
+    r = srv.validar_calificacion_final(PROFE, 11)
+    assert (r.calificacion_id, r.tipo, r.valor, r.validada) == (11, "final", 8.5, True)
+    sql, params = cur.sql_de_negocio()[0]
+    assert sql == SQL_VALIDAR_CALIFICACION_FINAL
+    assert params == (11, 5)          # la calificación de la ruta y el profesor DEL TOKEN
+
+
+def test_validar_final_ajena_parcial_o_inactiva_es_404():
+    # La base no devuelve fila en los tres casos: no es suya, no es final o la inscripción
+    # no está activa. El servicio no distingue cuál fue (no revela datos de otros grupos).
+    srv, cur = servicio(None)
+    with pytest.raises(NoEncontradoError, match="no es de tus grupos"):
+        srv.validar_calificacion_final(PROFE, 11)
+    assert len(cur.sql_de_negocio()) == 1
+
+
+def test_sql_de_validar_exige_final_activa_y_del_profesor():
+    sql = " ".join(SQL_VALIDAR_CALIFICACION_FINAL.split())
+    assert sql.startswith("UPDATE calificacion c SET validada = true")
+    for condicion in ("c.calificacion_id = %s", "c.tipo = 'final'", "i.estado = 'activa'",
+                      "g.profesor_id = %s", "i.inscripcion_id = c.inscripcion_id"):
+        assert condicion in sql
+    assert sql.count("%s") == 2       # todo lo demás es fijo: nada se arma con texto del cliente
 
 
 FILA_TAREA_GRUPO = {**FILA_TAREA, "entregas": 2, "sin_calificar": 1}

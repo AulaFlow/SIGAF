@@ -41,6 +41,17 @@ def test_profesor_de_un_centro_del_fragmento_a_escribe_en_a():
     assert pool_a.conexion.commits == 1
 
 
+def test_validar_final_escribe_en_el_fragmento_del_profesor():
+    bd, pool_a, pool_b = _base()
+    pool_a.conexion.cursor_falso.responder(
+        {"calificacion_id": 11, "inscripcion_id": 3, "tipo": "final",
+         "valor": Decimal("8"), "validada": True})
+    ServicioProfesor(bd).validar_calificacion_final(
+        Profesor(2, "p@sigaf.test", 5, centro_academico_id=3), 11)
+    assert (pool_a.prestadas, pool_b.prestadas) == (1, 0)
+    assert pool_a.conexion.commits == 1
+
+
 def test_centro_explicito_gana_sobre_el_de_la_persona():
     bd, pool_a, pool_b = _base()
     with bd.transaccion(Alumno(1, "a@sigaf.test", 7, centro_academico_id=4),

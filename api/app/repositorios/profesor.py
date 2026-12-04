@@ -112,6 +112,21 @@ SQL_REGISTRAR_CALIFICACION = """
     RETURNING calificacion_id, inscripcion_id, tipo, valor, validada
 """
 
+# Validar la final: solo tipo 'final', inscripción activa y grupo del profesor (mismo
+# patrón que SQL_REGISTRAR_CALIFICACION). Sin fila de vuelta -> no existe, no es final,
+# la inscripción no está activa o no es de sus grupos (el servicio responde 404).
+# v_boleta y v_situacion_academica (db/01) solo cuentan finales con validada = true.
+SQL_VALIDAR_CALIFICACION_FINAL = """
+    UPDATE calificacion c
+       SET validada = true
+      FROM inscripcion i
+      JOIN grupo g ON g.grupo_id = i.grupo_id
+     WHERE c.calificacion_id = %s AND c.tipo = 'final'
+       AND i.inscripcion_id = c.inscripcion_id AND i.estado = 'activa'
+       AND g.profesor_id = %s
+    RETURNING c.calificacion_id, c.inscripcion_id, c.tipo, c.valor, c.validada
+"""
+
 
 class RepositorioProfesor:
     def __init__(self, cur: psycopg.Cursor) -> None:
@@ -159,4 +174,8 @@ class RepositorioProfesor:
     def registrar_calificacion(self, profesor_id: int, inscripcion_id: int, tipo: str,
                                valor: object) -> dict | None:
         self._cur.execute(SQL_REGISTRAR_CALIFICACION, (tipo, valor, inscripcion_id, profesor_id))
+        return self._cur.fetchone()
+
+    def validar_calificacion_final(self, profesor_id: int, calificacion_id: int) -> dict | None:
+        self._cur.execute(SQL_VALIDAR_CALIFICACION_FINAL, (calificacion_id, profesor_id))
         return self._cur.fetchone()

@@ -9,7 +9,11 @@ from fastapi import APIRouter, Depends, status
 
 from ..dominio.personas import Profesor, Rol
 from ..esquemas.asistencias import AsistenciaDelGrupo, ListaDeAsistencia, ListaRegistrada
-from ..esquemas.calificaciones import CalificacionNueva, CalificacionRegistrada
+from ..esquemas.calificaciones import (
+    CalificacionNueva,
+    CalificacionRegistrada,
+    CalificacionValidada,
+)
 from ..esquemas.entregas import CalificacionDeEntrega, EntregaCalificada, EntregaDeTarea
 from ..esquemas.estadisticas import ResumenDeGrupo
 from ..esquemas.examenes import (
@@ -103,6 +107,15 @@ def registrar_calificacion(datos: CalificacionNueva, profesor: ProfesorActual,
                            servicio: Profesores) -> CalificacionRegistrada:
     """Parcial o final de una inscripción de sus grupos."""
     return servicio.registrar_calificacion(profesor, datos)
+
+
+@router.put("/calificaciones/{calificacion_id}/validar", response_model=CalificacionValidada,
+            summary="Validar una calificación final", responses=errores(NO_ENCONTRADO))
+def validar_calificacion_final(calificacion_id: IdRuta, profesor: ProfesorActual,
+                               servicio: Profesores) -> CalificacionValidada:
+    """Solo finales de inscripciones activas de sus grupos. Desde que se valida, cuenta en
+    la boleta y la situación académica del alumno. 404 si no existe, no es final o no es suya."""
+    return servicio.validar_calificacion_final(profesor, calificacion_id)
 
 
 @router.get("/grupos/{grupo_id}/resumen", response_model=list[ResumenDeGrupo],
