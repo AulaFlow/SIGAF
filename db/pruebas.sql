@@ -43,8 +43,11 @@ INSERT INTO carrera (centro_academico_id, clave, nombre) VALUES
     (1, 'ISC', 'Ingeniería en Sistemas Computacionales'),
     (2, 'LAE', 'Licenciatura en Administración de Empresas');
 
+-- Fechas relativas a hoy (hora de México): el periodo siempre está vigente, así
+-- sp_inscribir_alumno (db/16) acepta inscribir en él sin importar cuándo se corran las pruebas.
 INSERT INTO periodo (clave, fecha_inicio, fecha_fin) VALUES
-    ('2026-AGO-DIC', '2026-08-10', '2026-12-18');
+    ('2026-AGO-DIC', (now() AT TIME ZONE 'America/Mexico_City')::date - 90,
+                     (now() AT TIME ZONE 'America/Mexico_City')::date + 30);
 
 INSERT INTO materia (carrera_id, clave, nombre, creditos, semestre_sugerido) VALUES
     (1, 'ISC-701', 'Ingeniería de Datos I', 8, 7),

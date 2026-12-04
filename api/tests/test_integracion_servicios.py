@@ -152,6 +152,15 @@ def test_inscribir_con_el_procedimiento(bd_real):
                                     AND g2.periodo_id = g.periodo_id)
                   AND (SELECT count(*) FROM inscripcion i3
                        WHERE i3.grupo_id = g.grupo_id AND i3.estado = 'activa') < g.cupo
+                  -- db/16: periodo vigente y materia no aprobada
+                  AND EXISTS (SELECT 1 FROM periodo p WHERE p.periodo_id = g.periodo_id
+                              AND (now() AT TIME ZONE 'America/Mexico_City')::date
+                                  BETWEEN p.fecha_inicio AND p.fecha_fin)
+                  AND NOT EXISTS (
+                      SELECT 1 FROM inscripcion i4 JOIN grupo g4 ON g4.grupo_id = i4.grupo_id
+                      JOIN calificacion c ON c.inscripcion_id = i4.inscripcion_id
+                      WHERE i4.alumno_id = a.alumno_id AND g4.materia_id = g.materia_id
+                        AND c.tipo = 'final' AND c.validada AND c.valor >= 6)
                 LIMIT 1""")
             caso = cur.fetchone()
             if caso is None:
@@ -163,6 +172,50 @@ def test_inscribir_con_el_procedimiento(bd_real):
                 pytest.skip(f"el procedimiento lo rechazó: {e.mensaje}")
             assert inscripcion_id > 0
             raise Revertir
+
+
+def test_inscribir_en_periodo_no_vigente_es_regla_de_negocio(bd_real):
+    # db/16: un grupo de un periodo que ya terminó (o no empieza) se rechaza.
+    # La API traduce el error al salir de transaccion() (y ahí hace ROLLBACK): por eso
+    # pytest.raises envuelve toda la transacción.
+    with pytest.raises(ReglaDeNegocioError) as e:
+        with bd_real.transaccion() as cur:
+            cur.execute("""
+                SELECT a.alumno_id, g.grupo_id
+                FROM alumno a
+                JOIN materia m ON m.carrera_id = a.carrera_id
+                JOIN grupo g   ON g.materia_id = m.materia_id
+                JOIN periodo p ON p.periodo_id = g.periodo_id
+                WHERE (now() AT TIME ZONE 'America/Mexico_City')::date
+                      NOT BETWEEN p.fecha_inicio AND p.fecha_fin
+                LIMIT 1""")
+            caso = cur.fetchone()
+            if caso is None:
+                pytest.skip("no hay grupos de periodos pasados o futuros")
+            RepositorioInscripciones(cur).inscribir(caso["alumno_id"], caso["grupo_id"])
+    assert e.value.mensaje == "El periodo no está vigente"
+
+
+def test_inscribir_materia_aprobada_es_regla_de_negocio(bd_real):
+    # db/16: si ya tiene la final validada >= 6 en esa materia, no la vuelve a cursar.
+    with pytest.raises(ReglaDeNegocioError) as e:
+        with bd_real.transaccion() as cur:
+            cur.execute("""
+                SELECT i.alumno_id, g2.grupo_id
+                FROM calificacion c
+                JOIN inscripcion i ON i.inscripcion_id = c.inscripcion_id
+                JOIN grupo g       ON g.grupo_id = i.grupo_id
+                JOIN grupo g2      ON g2.materia_id = g.materia_id
+                JOIN periodo p     ON p.periodo_id = g2.periodo_id
+                WHERE c.tipo = 'final' AND c.validada AND c.valor >= 6
+                  AND (now() AT TIME ZONE 'America/Mexico_City')::date
+                      BETWEEN p.fecha_inicio AND p.fecha_fin
+                LIMIT 1""")
+            caso = cur.fetchone()
+            if caso is None:
+                pytest.skip("no hay una materia aprobada con grupo en el periodo vigente")
+            RepositorioInscripciones(cur).inscribir(caso["alumno_id"], caso["grupo_id"])
+    assert e.value.mensaje == "La materia ya está aprobada"
 
 
 def test_tareas_entregas_y_tarea_del_alumno_sin_dejar_rastro(bd_real, profesor_y_grupo):

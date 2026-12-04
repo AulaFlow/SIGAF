@@ -14,7 +14,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.dependencias import obtener_estadisticas
-from app.dominio.excepciones import NoEncontradoError
+from app.dominio.excepciones import NoEncontradoError, ReglaDeNegocioError
 from app.dominio.personas import Administrador, Alumno, Persona, Profesor
 from app.esquemas.alumno import (
     EntregaDelAlumno,
@@ -289,6 +289,15 @@ def test_inscribirme(e):
     r = e.como(ALUMNO).post("/alumno/inscripciones", json={"grupo_id": 4})
     assert r.status_code == 201 and r.json()["alumno_id"] == 7
     e.inscripciones.inscribir.assert_called_once_with(ALUMNO, 4)
+
+
+@pytest.mark.parametrize("mensaje", ["El periodo no está vigente", "La materia ya está aprobada"])
+def test_inscribirme_rechazado_por_regla_es_409(e, mensaje):
+    # db/16: el procedimiento rechaza y la API responde 409 con el mensaje tal cual.
+    e.inscripciones.inscribir.side_effect = ReglaDeNegocioError(mensaje)
+    r = e.como(ALUMNO).post("/alumno/inscripciones", json={"grupo_id": 4})
+    assert r.status_code == 409
+    assert r.json() == {"error": "regla_de_negocio", "mensaje": mensaje}
 
 
 def test_inscribirme_no_deja_colar_otro_alumno(e):
