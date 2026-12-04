@@ -23,6 +23,7 @@ correr -f /sigaf-sql/11_asistencia_sin_fecha_futura.sql
 correr -f /sigaf-sql/12_mensajeria.sql
 correr -f /sigaf-sql/13_estado_copia.sql
 correr -f /sigaf-sql/14_decision_2pc.sql
+correr -f /sigaf-sql/18_choques_horario.sql
 # Usuario de solo lectura para respaldos (issue #26)
 correr -v pass_respaldo="$SIGAF_PASS_RESPALDO" -f /sigaf-sql/respaldos/crear_usuario.sql
 # Usuario con que Patroni revisa al líder tras un failover (issue #64)

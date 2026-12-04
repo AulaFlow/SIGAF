@@ -224,3 +224,77 @@ def test_entregas_tardias_dentro_del_margen_de_48h():
     assert all(e[2].tzinfo is not None for e in entregas)
     # asistencia: 4 fechas por cada uno de los 40 inscritos
     assert len(cur.lotes["asistencia"]) == 40 * g.DIAS_ASISTENCIA
+
+
+# ---------- horarios sin choques (db/18) ----------
+
+class CursorConGrupos(CursorFalso):
+    """Además guarda los parámetros de cada INSERT INTO grupo con el id que le tocó."""
+
+    def __init__(self):
+        super().__init__()
+        self.grupos: dict[int, tuple] = {}    # grupo -> (materia, profesor, periodo, clave, cupo)
+        self._grupo: tuple | None = None
+
+    def execute(self, consulta, params=None):
+        super().execute(consulta, params)
+        self._grupo = params if str(consulta).startswith("INSERT INTO grupo") else None
+
+    def fetchone(self):
+        fila = super().fetchone()
+        if self._grupo is not None:
+            self.grupos[fila[0]], self._grupo = self._grupo, None
+        return fila
+
+
+def _se_enciman(a: list[tuple], b: list[tuple]) -> bool:
+    """¿Algún horario (dia, inicio, fin) de a se encima con uno de b? 9-11 y 11-13 no."""
+    return any(da == db and ia < fb and ib < fa for da, ia, fa in a for db, ib, fb in b)
+
+
+def _horarios(cur: CursorConGrupos) -> dict[int, list[tuple]]:
+    por_grupo: dict[int, list[tuple]] = defaultdict(list)
+    for grupo_id, dia, ini, fin, _aula in cur.lotes["horario"]:
+        por_grupo[grupo_id].append((dia, int(ini.split(":")[0]), int(fin.split(":")[0])))
+    return por_grupo
+
+
+def test_franjas_distintas_y_alcanzan_para_las_materias():
+    assert len(g.FRANJAS) >= g.MATERIAS_POR_CARRERA
+    assert len(set(g.FRANJAS)) == len(g.FRANJAS)
+    a_horarios = [[(d, h, h + 2) for d in dias] for dias, h in g.FRANJAS]
+    assert not any(_se_enciman(a, b) for i, a in enumerate(a_horarios) for b in a_horarios[i + 1:])
+
+
+def test_carga_por_defecto_sin_choques_de_profesor_ni_de_alumno(monkeypatch, llaves):
+    cur = CursorConGrupos()
+    conectar_con(monkeypatch, cur)
+    assert g.main(["--alumnos", "1000", "--limpiar"]) == 0          # la carga de la demo
+    horarios = _horarios(cur)
+    assert set(horarios) == set(cur.grupos)                          # todo grupo tiene horario
+
+    por_profesor: dict[tuple, list[int]] = defaultdict(list)         # (profesor, periodo) -> grupos
+    for grupo_id, (_m, profesor, periodo, _c, _cupo) in cur.grupos.items():
+        por_profesor[(profesor, periodo)].append(grupo_id)
+    for grupos in por_profesor.values():
+        for i, a in enumerate(grupos):
+            assert not any(_se_enciman(horarios[a], horarios[b]) for b in grupos[i + 1:])
+
+    por_alumno: dict[tuple, list[int]] = defaultdict(list)           # (alumno, periodo) -> grupos
+    for alumno, grupo_id in cur.lotes["inscripcion"]:
+        por_alumno[(alumno, cur.grupos[grupo_id][2])].append(grupo_id)
+    for grupos in por_alumno.values():
+        for i, a in enumerate(grupos):
+            assert not any(_se_enciman(horarios[a], horarios[b]) for b in grupos[i + 1:])
+
+
+def test_sin_profesor_libre_falla_con_mensaje_claro(monkeypatch):
+    # Un solo profesor y un grupo por alumno: dos grupos de la misma materia caen
+    # en la misma franja y el profesor no puede estar en los dos.
+    monkeypatch.setattr(g, "CUPO_GRUPO", 1)
+    ctx = g.Contexto(carreras={1: 10}, materias={1: list(range(100, 112))},
+                     profesores={10: [500]}, alumnos=[(a, a, 1) for a in range(12)],
+                     periodos={"P": 1})
+    with pytest.raises(g.GeneradorError, match="No hay profesor libre"):
+        g.grupos_e_inscripciones(CursorFalso(), ctx, random.Random(1))
+

@@ -209,11 +209,25 @@ def personas(cur: psycopg.Cursor, ctx: Contexto, fake: Faker, rng: random.Random
             ctx.alumnos.append((alumno_id, usuario_id, carrera_id))
 
 
+# Horario fijo por materia (db/18 rechaza choques): cada materia de una carrera tiene
+# su franja (lunes y miércoles o martes y jueves, bloques de 2 h de 7 a 19). Como las
+# franjas no se enciman y un alumno toma un solo grupo por materia, ningún alumno
+# queda con dos clases a la misma hora. Los grupos de una misma materia comparten franja.
+FRANJAS: list[tuple[tuple[int, int], int]] = [
+    (dias, hora) for dias in ((1, 3), (2, 4)) for hora in (7, 9, 11, 13, 15, 17)
+]
+
+
 def grupos_e_inscripciones(cur: psycopg.Cursor, ctx: Contexto, rng: random.Random) -> None:
     """Cada alumno lleva MATERIAS_POR_ALUMNO materias de su carrera por periodo,
-    sin repetir en el periodo actual las que ya cursó en el anterior."""
+    sin repetir en el periodo actual las que ya cursó en el anterior. Cada grupo
+    va en la franja de su materia y con un profesor de su centro libre a esa hora."""
+    if MATERIAS_POR_CARRERA > len(FRANJAS):
+        raise GeneradorError(f"{MATERIAS_POR_CARRERA} materias por carrera no caben "
+                             f"en {len(FRANJAS)} franjas sin choques")
     cursadas: dict[int, set[int]] = defaultdict(set)        # alumno -> materias
     for periodo_id in ctx.periodos.values():                 # en orden: pasado, actual
+        ocupados: dict[int, set[int]] = defaultdict(set)    # profesor -> franjas del periodo
         demanda: dict[int, list[int]] = defaultdict(list)   # materia -> alumnos
         for alumno_id, _, carrera_id in ctx.alumnos:
             disponibles = [m for m in ctx.materias[carrera_id] if m not in cursadas[alumno_id]]
@@ -226,22 +240,27 @@ def grupos_e_inscripciones(cur: psycopg.Cursor, ctx: Contexto, rng: random.Rando
         for materia_id, alumnos in demanda.items():
             carrera_id = next(c for c, ms in ctx.materias.items() if materia_id in ms)
             centro_id = ctx.carreras[carrera_id]
+            franja = ctx.materias[carrera_id].index(materia_id)
+            dias, hora = FRANJAS[franja]
             for n in range(math.ceil(len(alumnos) / CUPO_GRUPO)):
+                libres = [p for p in ctx.profesores[centro_id] if franja not in ocupados[p]]
+                if not libres:
+                    raise GeneradorError(f"No hay profesor libre en el centro {centro_id} "
+                                         f"para la franja {franja} (más profesores o menos grupos)")
+                profesor_id = rng.choice(libres)
+                ocupados[profesor_id].add(franja)
                 cur.execute(
                     "INSERT INTO grupo (materia_id, profesor_id, periodo_id, clave, cupo) "
                     "VALUES (%s, %s, %s, %s, %s) RETURNING grupo_id",
-                    (materia_id, rng.choice(ctx.profesores[centro_id]), periodo_id,
-                     f"G{n + 1}", CUPO_GRUPO),
+                    (materia_id, profesor_id, periodo_id, f"G{n + 1}", CUPO_GRUPO),
                 )
                 grupo_id = cur.fetchone()[0]
                 ctx.grupos[periodo_id].append(grupo_id)
-                dia = rng.randint(1, 5)
-                hora = rng.choice([7, 9, 11, 13, 15, 17])
                 cur.executemany(
                     "INSERT INTO horario (grupo_id, dia_semana, hora_inicio, hora_fin, aula) "
                     "VALUES (%s, %s, %s, %s, %s)",
                     [(grupo_id, d, f"{hora}:00", f"{hora + 2}:00", f"A-{rng.randint(100, 399)}")
-                     for d in (dia, dia + 2 if dia <= 3 else dia - 2)],
+                     for d in dias],
                 )
                 bloque = alumnos[n * CUPO_GRUPO:(n + 1) * CUPO_GRUPO]
                 inscripciones.extend((a, grupo_id) for a in bloque)

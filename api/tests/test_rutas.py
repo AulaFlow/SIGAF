@@ -14,7 +14,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.dependencias import obtener_estadisticas
-from app.dominio.excepciones import NoEncontradoError
+from app.dominio.excepciones import NoEncontradoError, ReglaDeNegocioError
 from app.dominio.personas import Administrador, Alumno, Persona, Profesor
 from app.esquemas.alumno import (
     EntregaDelAlumno,
@@ -289,6 +289,19 @@ def test_inscribirme(e):
     r = e.como(ALUMNO).post("/alumno/inscripciones", json={"grupo_id": 4})
     assert r.status_code == 201 and r.json()["alumno_id"] == 7
     e.inscripciones.inscribir.assert_called_once_with(ALUMNO, 4)
+
+
+# db/18: mensajes de choque de horario (tal cual los da la base)
+MSG_ALUMNO = ("El horario del grupo choca con el grupo G1 de ISC-701 del alumno "
+              "(lunes de 09:00 a 11:00)")
+
+
+def test_inscribirme_con_choque_de_horario_es_409(e):
+    # db/18: el trigger de inscripcion rechaza y la API responde 409 con el mensaje.
+    e.inscripciones.inscribir.side_effect = ReglaDeNegocioError(MSG_ALUMNO)
+    r = e.como(ALUMNO).post("/alumno/inscripciones", json={"grupo_id": 4})
+    assert r.status_code == 409
+    assert r.json() == {"error": "regla_de_negocio", "mensaje": MSG_ALUMNO}
 
 
 def test_inscribirme_no_deja_colar_otro_alumno(e):

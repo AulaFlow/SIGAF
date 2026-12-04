@@ -742,5 +742,34 @@ def test_cupo_menor_a_inscritos_por_ruta_es_409(e):
     assert e.cliente.patch("/admin/grupos/5", json={"cupo": 1}).status_code == 409
 
 
+# db/18: mensajes de choque de horario (tal cual los da la base)
+MSG_PROFESOR = ("El profesor ya tiene el grupo G1 de ISC-701 el lunes de 09:00 a 11:00 "
+                "en ese periodo")
+MSG_INSCRITOS = "El horario choca con otro grupo de 2 alumno(s) inscrito(s) en este grupo"
+
+
+@pytest.mark.parametrize(("metodo", "llamada"), [
+    ("crear_grupo", lambda c: c.post("/admin/grupos", json={
+        "materia_id": 1, "periodo_id": 1, "profesor_id": 8, "clave": "7C", "cupo": 30,
+        "horarios": [{"dia_semana": 1, "hora_inicio": "10:00", "hora_fin": "12:00"}]})),
+    ("cambiar_grupo", lambda c: c.patch("/admin/grupos/5", json={"profesor_id": 8})),
+    ("agregar_horario", lambda c: c.post("/admin/grupos/5/horarios", json={
+        "dia_semana": 1, "hora_inicio": "10:00", "hora_fin": "12:00"})),
+])
+def test_choque_de_horario_del_profesor_es_409(e, metodo, llamada):
+    # db/18: la base rechaza y la ruta responde 409 con el mensaje tal cual.
+    getattr(e.servicio, metodo).side_effect = ReglaDeNegocioError(MSG_PROFESOR)
+    r = llamada(e.cliente)
+    assert r.status_code == 409
+    assert r.json() == {"error": "regla_de_negocio", "mensaje": MSG_PROFESOR}
+
+
+def test_horario_que_encima_a_inscritos_es_409(e):
+    e.servicio.agregar_horario.side_effect = ReglaDeNegocioError(MSG_INSCRITOS)
+    r = e.cliente.post("/admin/grupos/5/horarios",
+                       json={"dia_semana": 1, "hora_inicio": "10:00", "hora_fin": "12:00"})
+    assert r.status_code == 409 and r.json()["mensaje"] == MSG_INSCRITOS
+
+
 def test_el_error_de_bd_de_psycopg_es_la_clase_esperada():
     assert issubclass(ErrorBD, psycopg.Error)
