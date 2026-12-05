@@ -117,3 +117,10 @@ def test_repr_no_expone_secretos():
     assert "segura" not in texto
     assert "d" * 32 not in texto and "s" * 32 not in texto
     assert "j" * 32 not in texto
+
+
+def test_carpeta_de_entregas():
+    # #29: en Docker es el volumen "entregas"; se puede cambiar para correr la API local.
+    assert Configuracion.desde_entorno(entorno()).dir_entregas == "/datos/entregas"
+    config = Configuracion.desde_entorno(entorno(SIGAF_DIR_ENTREGAS="/tmp/entregas"))
+    assert config.dir_entregas == "/tmp/entregas"

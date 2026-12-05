@@ -31,6 +31,7 @@ from fastapi.responses import JSONResponse
 
 from .datos.disponibilidad import estado_actual
 from .dominio.excepciones import (
+    ArchivoMuyGrandeError,
     CalificacionInvalidaError,
     ConfirmacionInciertaError,
     CredencialesInvalidasError,
@@ -45,6 +46,7 @@ from .dominio.excepciones import (
     ReglaDeNegocioError,
     ServicioNoDisponibleError,
     SigafError,
+    TipoDeArchivoNoPermitidoError,
 )
 
 log = logging.getLogger("sigaf.api")
@@ -75,6 +77,10 @@ TRADUCCIONES: dict[type[SigafError], Traduccion] = {
     RegistroDuplicadoError: Traduccion(status.HTTP_409_CONFLICT, "registro_duplicado"),
     ReglaDeNegocioError: Traduccion(status.HTTP_409_CONFLICT, "regla_de_negocio"),
     CalificacionInvalidaError: Traduccion(422, "calificacion_invalida"),
+    # Subida de archivos (#29): 413 muy grande y 415 tipo no permitido, como pide HTTP.
+    ArchivoMuyGrandeError: Traduccion(status.HTTP_413_CONTENT_TOO_LARGE, "archivo_muy_grande"),
+    TipoDeArchivoNoPermitidoError: Traduccion(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+                                              "tipo_de_archivo_no_permitido"),
     DatoInvalidoError: Traduccion(422, "dato_invalido"),
     # D20: el mensaje dice qué fragmento no responde y qué pasó con la petición; es
     # lo que la app le muestra a la persona (no trae hosts ni SQL).

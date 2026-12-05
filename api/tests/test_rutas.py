@@ -116,7 +116,8 @@ RUTAS_ALUMNO = [("get", "/alumno/datos"), ("get", "/alumno/boleta"),
                 ("get", "/alumno/materias"), ("get", "/alumno/profesores/3"),
                 ("get", "/alumno/examenes"), ("get", "/alumno/examenes/1"),
                 ("post", "/alumno/examenes/1/intento"),
-                ("post", "/alumno/examenes/1/entrega")]
+                ("post", "/alumno/examenes/1/entrega"),
+                ("post", "/alumno/tareas/5/entregas/archivo")]
 RUTAS_PROFESOR = [("get", "/profesor/grupos"), ("get", "/profesor/grupos/4/alumnos"),
                   ("post", "/profesor/grupos/4/tareas"),
                   ("put", "/profesor/entregas/9/calificacion"),
@@ -127,7 +128,8 @@ RUTAS_PROFESOR = [("get", "/profesor/grupos"), ("get", "/profesor/grupos/4/alumn
                   ("post", "/profesor/grupos/4/examenes"),
                   ("get", "/profesor/grupos/4/examenes"),
                   ("get", "/profesor/examenes/1/resultados"),
-                  ("put", "/profesor/entregas-examen/70/calificacion")]
+                  ("put", "/profesor/entregas-examen/70/calificacion"),
+                  ("get", "/profesor/entregas/9/archivo")]
 RUTAS_ESTADISTICAS = [("get", "/estadisticas/distribucion?periodo=2026-AGO-DIC"),
                       ("get", "/estadisticas/promedio-por-materia?periodo=2026-AGO-DIC"),
                       ("get", "/estadisticas/entregas-por-centro?periodo=2026-AGO-DIC")]
@@ -614,13 +616,13 @@ def test_calificar_examen_fuera_de_escala_es_422(e):
 
 # ---------------------------------------------------------------- OpenAPI (para Kevin)
 
-def test_openapi_documenta_las_40_rutas_con_tag_resumen_y_bearer(e):
+def test_openapi_documenta_las_42_rutas_con_tag_resumen_y_bearer(e):
     esquema = e.app.openapi()
     operaciones = [(ruta, op) for ruta, metodos in esquema["paths"].items()
                    if ruta not in ("/health", "/auth/login")    # sin token: #11
                    and not ruta.startswith("/admin")                # admin: #7
                    for op in metodos.values()]
-    assert len(operaciones) == 40
+    assert len(operaciones) == 42
     for ruta, op in operaciones:
         assert op["tags"] and op["summary"], ruta
         assert op["security"] == [{"HTTPBearer": []}], ruta
@@ -645,14 +647,88 @@ def test_exportar_openapi_escribe_el_json(tmp_path):
 
 
 def test_las_fabricas_arman_cada_servicio_con_la_base():
-    from app.rutas.servicios import (
-    servicio_alumno,
-    servicio_inscripciones,
-    servicio_profesor,
-)
+    from types import SimpleNamespace
 
-    bd = object()
-    for fabrica, clase in [(servicio_alumno, ServicioAlumno), (servicio_profesor, ServicioProfesor),
-                           (servicio_inscripciones, ServicioInscripciones)]:
-        servicio = fabrica(bd)
+    from app.rutas.servicios import (
+        servicio_alumno,
+        servicio_inscripciones,
+        servicio_profesor,
+    )
+
+    bd, almacen = object(), object()
+    request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(almacen=almacen)))
+    for fabrica, clase in [(servicio_alumno, ServicioAlumno),
+                           (servicio_profesor, ServicioProfesor)]:
+        servicio = fabrica(bd, request)
         assert isinstance(servicio, clase) and servicio._bd is bd
+        assert servicio._almacen is almacen                 # archivos de entregas (#29)
+    servicio = servicio_inscripciones(bd)
+    assert isinstance(servicio, ServicioInscripciones) and servicio._bd is bd
+
+
+# ------------------------------------------------------- archivos de entregas (#29)
+
+PNG = b"\x89PNG\r\n\x1a\n" + b"x" * 20
+
+
+def test_entregar_con_archivo_pasa_el_archivo_al_servicio(e):
+    e.alumnos.entregar_archivo.return_value = EntregaRegistrada(
+        entrega_id=1, tarea_id=5, entregada_en=AHORA, estado="a_tiempo")
+    recibido = {}
+
+    def entregar_archivo(persona, tarea_id, archivo):
+        recibido.update(persona=persona, tarea_id=tarea_id, contenido=archivo.read())
+        return e.alumnos.entregar_archivo.return_value
+
+    e.alumnos.entregar_archivo.side_effect = entregar_archivo
+    r = e.como(ALUMNO).post("/alumno/tareas/5/entregas/archivo",
+                            files={"archivo": ("../../foto.png", PNG, "image/png")})
+    assert r.status_code == 201 and r.json()["entrega_id"] == 1
+    assert recibido == {"persona": ALUMNO, "tarea_id": 5, "contenido": PNG}
+
+
+def test_entregar_con_archivo_sin_el_campo_es_422(e):
+    r = e.como(ALUMNO).post("/alumno/tareas/5/entregas/archivo", files={"otro": ("a", b"x")})
+    assert r.status_code == 422 and r.json()["campos"][0]["campo"] == "archivo"
+    e.alumnos.entregar_archivo.assert_not_called()
+
+
+@pytest.mark.parametrize(("error", "estado", "codigo"), [
+    ("TipoDeArchivoNoPermitidoError", 415, "tipo_de_archivo_no_permitido"),
+    ("ArchivoMuyGrandeError", 413, "archivo_muy_grande")])
+def test_entregar_con_archivo_errores_del_archivo(e, error, estado, codigo):
+    from app.dominio import excepciones
+
+    e.alumnos.entregar_archivo.side_effect = getattr(excepciones, error)("no")
+    r = e.como(ALUMNO).post("/alumno/tareas/5/entregas/archivo",
+                            files={"archivo": ("a.exe", b"MZ", "image/png")})
+    assert r.status_code == estado and r.json()["error"] == codigo
+
+
+def test_un_cuerpo_enorme_se_rechaza_sin_leerlo(e):
+    from app.main import LIMITE_CUERPO_BYTES
+
+    r = e.como(ALUMNO).post("/alumno/tareas/5/entregas/archivo", content=b"x",
+                            headers={"Content-Length": str(LIMITE_CUERPO_BYTES + 1),
+                                     "Content-Type": "multipart/form-data; boundary=x"})
+    assert r.status_code == 413 and r.json()["error"] == "archivo_muy_grande"
+    e.alumnos.entregar_archivo.assert_not_called()
+
+
+def test_profesor_descarga_el_archivo(e, tmp_path):
+    from app.datos.archivos import ArchivoParaDescargar
+
+    (tmp_path / "f.png").write_bytes(PNG)
+    e.profesores.archivo_de_entrega.return_value = ArchivoParaDescargar(
+        tmp_path / "f.png", "image/png", "entrega_9.png")
+    r = e.como(PROFESOR).get("/profesor/entregas/9/archivo")
+    assert r.status_code == 200 and r.content == PNG
+    assert r.headers["content-type"] == "image/png"
+    assert r.headers["content-disposition"].startswith("inline")
+    assert r.headers["x-content-type-options"] == "nosniff"
+    assert e.profesores.archivo_de_entrega.call_args.args == (PROFESOR, 9)
+
+
+def test_profesor_archivo_ajeno_es_404(e):
+    e.profesores.archivo_de_entrega.side_effect = NoEncontradoError("no")
+    assert e.como(PROFESOR).get("/profesor/entregas/9/archivo").status_code == 404
