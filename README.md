@@ -10,10 +10,10 @@ distribuida. Todos los datos son **sintéticos** (~150 mil registros generados).
 
 | Integrante | Materias | De qué se encargó |
 |---|---|---|
-| Alex (Álvaro Alexis Acosta) | Ingeniería de Datos I y Python | Docker de la base distribuida, Patroni y failover, `pg_rewind`, enrutador de la API, rutas HTTP, CRUD del administrador, API en Docker, subida de archivos, MongoDB y gráficas, monitoreo y respaldos, prueba de partición de red, registro de decisiones, pantallas de profesor y administrador, guion de la demo |
+| Alex (Álvaro Alexis Acosta) | Ingeniería de Datos I y Python | Docker de la base distribuida, Patroni y failover, `pg_rewind`, enrutador de la API, rutas HTTP, CRUD del administrador, API en Docker, subida de archivos, MongoDB y gráficas, monitoreo y respaldos, prueba de partición de red, registro de decisiones, pantallas de profesor y administrador, guion de la demo, hardening de los servidores Linux y detección de intrusos (IDS) |
 | Ricardo Figueroa | Ingeniería de Datos I y Python | Esquema SQL, triggers y funciones, generador de datos, reparto A/B, roles y TLS entre nodos, limpieza con pandas, exámenes y mensajería, D20 (un fragmento por máquina), commit en dos fases |
 | Kevin Saldivar | Programación de Dispositivos Móviles | App Flutter (login, panel, boleta, cámara, SQLite local), pruebas de widgets, releases APK / escritorio / web |
-| Salvador Olivares | Seguridad en Sistemas de Cómputo I | Login con JWT y bcrypt, bitácora de accesos, análisis de riesgos, hardening, escaneos nmap/ZAP, IDS |
+| Salvador Olivares | Seguridad en Sistemas de Cómputo I | Login con JWT y bcrypt, bitácora de accesos, análisis de riesgos, escaneos nmap/ZAP |
 
 El detalle de quién hizo cada cambio está en los PRs, en `git log` y en la
 [bitácora de IA](docs/bitacora_ia.md).
