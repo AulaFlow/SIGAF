@@ -66,6 +66,7 @@ Copia `.env.example` como `.env` (git lo ignora) y llénalo. La API entra
 | `SIGAF_DB_POOL_MAX` | no | Conexiones máximas del pool (default 10) |
 | `SIGAF_MONGO_URI` / `SIGAF_MONGO_DB` | no | `mongodb://localhost:27017` / `sigaf_analitica` |
 | `SIGAF_CORS_ORIGENES` | no | Orígenes del cliente web separados por coma (no se permite `*`) |
+| `SIGAF_DIR_ENTREGAS` | no | Carpeta de los archivos de las entregas (default `/datos/entregas`, el volumen `entregas` en Docker) |
 
 ## Errores de la base y cómo se traducen
 
@@ -94,6 +95,8 @@ nombres de tablas ni trazas.
 | `ReglaDeNegocioError` | 409 | `regla_de_negocio` |
 | `CalificacionInvalidaError` | 422 | `calificacion_invalida` |
 | `DatoInvalidoError` | 422 | `dato_invalido` |
+| `ArchivoMuyGrandeError` | 413 | `archivo_muy_grande` |
+| `TipoDeArchivoNoPermitidoError` | 415 | `tipo_de_archivo_no_permitido` |
 | `ServicioNoDisponibleError` | 503 | `servicio_no_disponible` (mensaje fijo) |
 | cualquier otra | 500 | `error_interno` (mensaje fijo; el detalle solo va al log) |
 
@@ -113,12 +116,14 @@ consultas a MongoDB en `app/rutas/`. Documentación interactiva en `/docs`.
 | `GET /alumno/pendientes` | `ServicioAlumno.pendientes` | alumno |
 | `GET /alumno/situacion` | `ServicioAlumno.situacion` | alumno |
 | `POST /alumno/tareas/{tarea_id}/entregas` (201) | `ServicioAlumno.entregar` | alumno |
+| `POST /alumno/tareas/{tarea_id}/entregas/archivo` (201, multipart) | `ServicioAlumno.entregar_archivo` | alumno |
 | `POST /alumno/inscripciones` (201) | `ServicioInscripciones.inscribir` | alumno |
 | `GET /alumno/actividad` | `ServicioEstadisticas.mi_actividad` | alumno |
 | `GET /profesor/grupos` | `ServicioProfesor.grupos` | profesor |
 | `GET /profesor/grupos/{grupo_id}/alumnos` | `ServicioProfesor.alumnos_de_grupo` | profesor |
 | `POST /profesor/grupos/{grupo_id}/tareas` (201) | `ServicioProfesor.crear_tarea` | profesor |
 | `PUT /profesor/entregas/{entrega_id}/calificacion` | `ServicioProfesor.calificar_entrega` | profesor |
+| `GET /profesor/entregas/{entrega_id}/archivo` | `ServicioProfesor.archivo_de_entrega` | profesor |
 | `POST /profesor/calificaciones` (201) | `ServicioProfesor.registrar_calificacion` | profesor |
 | `GET /profesor/grupos/{grupo_id}/resumen` | `ServicioEstadisticas.resumen_de_grupo` | profesor |
 | `GET /estadisticas/distribucion?periodo=&tipo=` | `ServicioEstadisticas.distribucion` | profesor, admin |
@@ -131,6 +136,29 @@ consultas a MongoDB en `app/rutas/`. Documentación interactiva en `/docs`.
 - Ids en la URL: enteros positivos que caben en BIGINT; si no, **422**.
 - Hasta que llegue el login del #11, `usuario_actual()` responde siempre 401: no hay usuario falso en la app.
 - Contrato para la app: `python scripts/exportar_openapi.py` genera `api/openapi.json`.
+
+### Archivos de las entregas (#29)
+
+La app manda la foto (o un PDF) en `POST /alumno/tareas/{tarea_id}/entregas/archivo`
+como `multipart/form-data` con el campo `archivo`. La ruta JSON de siempre sigue igual
+(entrega sin archivo o solo metadatos), para no romper la app.
+
+- **Tipo por contenido:** se aceptan JPEG, PNG y PDF según sus primeros bytes ("firma
+  mágica"); el nombre y el `Content-Type` del cliente se ignoran. Otro tipo: **415**.
+- **Tamaño:** máximo 50 MB, igual que el `CHECK` de `entrega`. Si el cliente manda
+  `Content-Length` mayor, se rechaza con **413** antes de leer el cuerpo; si no lo manda,
+  el límite se aplica al copiar el archivo.
+- **Nombre:** `<tarea_id>/<uuid>.<ext>`, lo pone la API. Nunca el del cliente (sin `../`
+  ni datos personales en disco). Esa ruta es la que queda en `entrega.archivo_ruta`.
+- **Sin huérfanos:** primero se revisa que la tarea sea del alumno (si no, ni se toca el
+  disco), luego se guarda y al final el `INSERT`. Si la base rechaza la entrega (fuera
+  de tiempo, ya entregada) se borra el archivo.
+- **Descarga:** `GET /profesor/entregas/{entrega_id}/archivo` solo para el profesor del
+  grupo; 404 igual si no existe, si es de otro grupo o si no tiene archivo (las entregas
+  de antes del #29 solo tienen metadatos). Va con `X-Content-Type-Options: nosniff`.
+- **Dónde viven:** `app/datos/archivos.py` (`AlmacenDeArchivos`), en el volumen
+  `entregas` del contenedor de la API. No se replican como la base ni los cubre
+  `respaldar.sh` (que es `pg_dump`): limitación conocida.
 
 ### Administrador (#7)
 

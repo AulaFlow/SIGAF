@@ -179,3 +179,34 @@ def test_asistencia_de_grupo_ajeno():
     srv, _ = servicio(None)
     with pytest.raises(NoEncontradoError):
         srv.asistencia_de_grupo(PROFE, 4, LIMITE.date())
+
+
+# ---------------------------------------------------- archivo de una entrega (#29)
+
+def servicio_con_archivos(tmp_path, *respuestas):
+    from app.datos.archivos import AlmacenDeArchivos
+
+    bd, cur = bd_falsa(*respuestas)
+    return ServicioProfesor(bd, AlmacenDeArchivos(tmp_path)), cur
+
+
+def test_archivo_de_entrega_propia(tmp_path):
+    (tmp_path / "3").mkdir()
+    (tmp_path / "3" / "abc.pdf").write_bytes(b"%PDF-1.7")
+    srv, cur = servicio_con_archivos(tmp_path, {"archivo_ruta": "3/abc.pdf",
+                                                "archivo_tipo": "application/pdf"})
+    archivo = srv.archivo_de_entrega(PROFE, 9)
+    assert archivo.ruta == (tmp_path / "3" / "abc.pdf").resolve()
+    assert (archivo.tipo, archivo.nombre) == ("application/pdf", "entrega_9.pdf")
+    assert cur.sql_de_negocio()[0][1] == (9, 5)        # entrega de la URL, profe del token
+
+
+@pytest.mark.parametrize("fila", [
+    None,                                                          # no existe o es de otro
+    {"archivo_ruta": None, "archivo_tipo": None},                  # entrega sin archivo
+    {"archivo_ruta": "entregas/7/foto.jpg", "archivo_tipo": "image/jpeg"},   # de antes del #29
+])
+def test_archivo_de_entrega_sin_archivo_es_404(tmp_path, fila):
+    srv, _ = servicio_con_archivos(tmp_path, fila)
+    with pytest.raises(NoEncontradoError):
+        srv.archivo_de_entrega(PROFE, 9)
