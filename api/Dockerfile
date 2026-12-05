@@ -29,5 +29,5 @@ HEALTHCHECK --interval=10s --timeout=3s --start-period=20s --retries=5 \
     CMD ["python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2).status == 200 else 1)"]
 
 # --factory: crear_app() lee la configuración del entorno al arrancar.
-# --proxy-headers no: la API no está detrás de un proxy HTTP todavía.
+# uvicorn toma la IP del X-Forwarded-For solo de FORWARDED_ALLOW_IPS (el HAProxy de "https").
 CMD ["uvicorn", "app.main:crear_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]
