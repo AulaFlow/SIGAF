@@ -8,6 +8,10 @@ elige un periodo de la lista que devuelve MongoDB.
   - asistencia por materia  <- resumen_grupo.pct_asistencia, ponderado por alumnos
   - entregas tardías        <- actividad_alumno (por centro: la colección no guarda materia)
   - distribución            <- historico_calificaciones.valor, cubetas de medio punto
+  - alumnos en riesgo       <- riesgo_alumno (lo llena ``python -m analitica riesgo``)
+
+Las gráficas del tablero son las de ``graficas.py`` (matplotlib); aquí solo quedan
+las tablas y los números de arriba.
 """
 
 from __future__ import annotations
@@ -19,6 +23,7 @@ import pandas as pd
 from pymongo import MongoClient
 
 from .repositorio import RepositorioAnalitico, RepositorioMongo
+from .riesgo import COLUMNAS_CSV, ORDEN_SEMAFORO
 
 APROBATORIA = 6.0
 
@@ -121,3 +126,38 @@ def indicadores(asistencia: pd.DataFrame, entregas: pd.DataFrame, distribucion: 
         if alumnos else 0.0,
         "pct_tardias": float(100.0 * entregas["tardias"].sum() / entregadas) if entregadas else 0.0,
     }
+
+
+# --- Alumnos en riesgo ---------------------------------------------------------------
+
+def centros_en_riesgo(repo: RepositorioAnalitico, periodo: str | None = None) -> list[str]:
+    """Centros que tienen alumnos en riesgo_alumno (para el filtro del tablero)."""
+    datos = repo.agregar("riesgo_alumno", [*_filtro(periodo), {"$group": {"_id": "$centro"}}])
+    return sorted(d["_id"] for d in datos)
+
+
+def alumnos_en_riesgo(repo: RepositorioAnalitico, periodo: str | None = None,
+                      centro: str | None = None) -> pd.DataFrame:
+    """Tabla de riesgo_alumno con las columnas del CSV, rojo primero y el promedio más bajo arriba.
+
+    Solo alumno_id: riesgo_alumno no tiene nombres ni matrículas (ver riesgo.py)."""
+    filtro: dict[str, Any] = {}
+    if periodo:
+        filtro["periodo"] = periodo
+    if centro:
+        filtro["centro"] = centro
+    datos = repo.agregar("riesgo_alumno", [
+        *([{"$match": filtro}] if filtro else []),
+        {"$project": {"_id": 0, **{c: 1 for c in COLUMNAS_CSV}}},
+    ])
+    if not datos:
+        return pd.DataFrame(columns=list(COLUMNAS_CSV))
+    df = pd.DataFrame(datos, columns=list(COLUMNAS_CSV))
+    return df.sort_values(["semaforo", "promedio", "alumno_id"], na_position="first", ignore_index=True,
+                          key=lambda c: c.map(ORDEN_SEMAFORO) if c.name == "semaforo" else c)
+
+
+def csv_de_riesgo(df: pd.DataFrame) -> bytes:
+    """El CSV para el botón de descarga: mismo formato que ``AnalisisRiesgo.exportar_csv``
+    (UTF-8 con BOM para Excel), pero en memoria: el tablero no escribe archivos en el servidor."""
+    return df.to_csv(index=False).encode("utf-8-sig")
