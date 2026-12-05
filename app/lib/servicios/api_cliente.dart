@@ -104,33 +104,66 @@ class ApiCliente {
     String path, [
     Map<String, dynamic>? body,
   ]) async {
+    final solicitud = http.Request(
+      method.toUpperCase(),
+      Uri.parse('$apiUrl$path'),
+    );
+    solicitud.headers['Content-Type'] = 'application/json';
+    if (body != null) {
+      solicitud.body = jsonEncode(body);
+    }
+    return _enviar(solicitud);
+  }
+
+  Future<dynamic> subirArchivo(
+    String path,
+    String nombre,
+    List<int> bytes,
+  ) async {
+    final solicitud = http.MultipartRequest('POST', Uri.parse('$apiUrl$path'));
+    solicitud.files.add(
+      http.MultipartFile.fromBytes('archivo', bytes, filename: nombre),
+    );
+    return _enviar(solicitud, plazo: const Duration(seconds: 120));
+  }
+
+  Future<http.Response> descargarArchivo(String path) async {
+    final solicitud = http.Request('GET', Uri.parse('$apiUrl$path'));
+    final respuesta = await _enviar(
+      solicitud,
+      binario: true,
+      plazo: const Duration(seconds: 120),
+    );
+    return respuesta as http.Response;
+  }
+
+  Future<dynamic> _enviar(
+    http.BaseRequest solicitud, {
+    bool binario = false,
+    Duration plazo = const Duration(seconds: 10),
+  }) async {
     final tokenSolicitud = token;
-    final headers = {
-      'Content-Type': 'application/json',
-      'Accept': 'application/json',
-      if (tokenSolicitud != null) 'Authorization': 'Bearer $tokenSolicitud',
-    };
-    final uri = Uri.parse('$apiUrl$path');
+    solicitud.headers['Accept'] = binario ? '*/*' : 'application/json';
+
+    if (tokenSolicitud != null) {
+      solicitud.headers['Authorization'] = 'Bearer $tokenSolicitud';
+    }
+
     http.Response r;
     try {
       final c = _clienteInyectado ?? await cliente;
-      final solicitud = http.Request(method.toUpperCase(), uri);
-      solicitud.headers.addAll(headers);
-      if (body != null) {
-        solicitud.body = jsonEncode(body);
-      }
       r = await (() async {
         final respuesta = await c.send(solicitud);
         return http.Response.fromStream(respuesta);
-      })().timeout(const Duration(seconds: 10));
+      })().timeout(plazo);
     } on TimeoutException {
-      throw ApiError(0, 'Sin conexión: tiempo agotado');
+      throw ApiError(0, 'Sin conexion: tiempo agotado');
     } on http.ClientException catch (e) {
       throw ApiError(
         0,
         e.message.startsWith('Certificado no confiable')
-            ? 'Conexión no segura: el certificado no es de SIGAF'
-            : 'Sin conexión',
+            ? 'Conexion no segura: el certificado no es de SIGAF'
+            : 'Sin conexion',
       );
     }
     dynamic data;
@@ -141,10 +174,12 @@ class ApiCliente {
     }
     final aviso = avisoDe(r.headers);
     if (aviso != null ||
-        (method.toUpperCase() == 'GET' && r.statusCode < 300)) {
+        (solicitud.method.toUpperCase() == 'GET' && r.statusCode < 300)) {
       avisoCopia.value = aviso;
     }
-    if (r.statusCode >= 200 && r.statusCode < 300) return data;
+    if (r.statusCode >= 200 && r.statusCode < 300) {
+      return binario ? r : data;
+    }
     if (r.statusCode == 401 &&
         tokenSolicitud != null &&
         token == tokenSolicitud) {

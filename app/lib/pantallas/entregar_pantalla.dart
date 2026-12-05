@@ -60,6 +60,31 @@ class _EntregaState extends State<EntregarPantalla> {
 
       if (elegido == null || !mounted) return;
 
+      final bytes = elegido.bytes;
+
+      bool tieneFirma(List<int> firma) {
+        if (bytes.length < firma.length) return false;
+        for (var i = 0; i < firma.length; i++) {
+          if (bytes[i] != firma[i]) return false;
+        }
+        return true;
+      }
+
+      final permitido =
+          tieneFirma([0xFF, 0xD8, 0xFF]) ||
+          tieneFirma([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]) ||
+          tieneFirma([0x25, 0x50, 0x44, 0x46, 0x2D]);
+
+      if (!permitido) {
+        aviso('Solo se aceptan archivos JPG, PNG y PDF.', error: true);
+        return;
+      }
+
+      if (bytes.length > 50 * 1024 * 1024) {
+        aviso('El archivo supera los 50 MB.', error: true);
+        return;
+      }
+
       setState(() => archivo = elegido);
 
       aviso('Archivo seleccionado correctamente.');
@@ -179,7 +204,13 @@ class _EntregaState extends State<EntregarPantalla> {
     try {
       final id = widget.tarea['tarea_id'].toString();
 
-      final meta = await archivos.guardar('entregas', id, archivo!);
+      final seleccionado = archivo!;
+      final meta = demo
+          ? await archivos.guardar('entregas', id, seleccionado)
+          : <String, dynamic>{
+              'nombre': seleccionado.nombre,
+              'bytes': seleccionado.bytes,
+            };
 
       final resultado = await repo.entregar(id, meta);
 
@@ -506,7 +537,7 @@ class _EntregaState extends State<EntregarPantalla> {
 
                 const Text(
                   'Selecciona el archivo de tu actividad '
-                  '(PDF, Word, imagen, etc.).',
+                  '(PDF, JPG o PNG).',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: gris, fontSize: 14, height: 1.5),
                 ),
@@ -523,7 +554,7 @@ class _EntregaState extends State<EntregarPantalla> {
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: const Text(
-                    'Cualquier formato, hasta 50 MB',
+                    'PDF, JPG y PNG, hasta 50 MB',
                     style: TextStyle(
                       color: azul,
                       fontSize: 12,
@@ -738,9 +769,10 @@ class _EntregaState extends State<EntregarPantalla> {
 
           Expanded(
             child: Text(
-              'El archivo se guarda en tu dispositivo. '
-              'SIGAF registra los datos del archivo como '
-              'evidencia de la actividad.',
+              demo
+                  ? 'Entrega simulada en el entorno de pruebas.'
+                  : 'El archivo se envia de forma segura al servidor '
+                        'de SIGAF y queda disponible para tu profesor.',
               style: TextStyle(
                 color: Color(0xFF4338CA),
                 fontSize: 13,
