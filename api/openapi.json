@@ -587,6 +587,84 @@
         }
       }
     },
+    "/alumno/tareas/{tarea_id}/entregas/archivo": {
+      "post": {
+        "tags": [
+          "alumno"
+        ],
+        "summary": "Entregar una tarea con su archivo",
+        "description": "multipart/form-data con el campo \"archivo\" (#29). El tipo se revisa por el\ncontenido, no por el nombre; el nombre en el servidor lo pone la API.\nLa fecha la pone la base: pasado el margen de la tarea se rechaza (409).",
+        "operationId": "entregar_con_archivo_alumno_tareas__tarea_id__entregas_archivo_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tarea_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "exclusiveMinimum": 0,
+              "title": "Tarea Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_entregar_con_archivo_alumno_tareas__tarea_id__entregas_archivo_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntregaRegistrada"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin token o token inválido (inicia sesión en /auth/login)"
+          },
+          "403": {
+            "description": "Tu rol no tiene permiso para esta operación"
+          },
+          "422": {
+            "description": "Datos con formato inválido (campos marcados en 'campos')",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDeValidacion"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo (no se revela cuál de los dos)"
+          },
+          "409": {
+            "description": "Regla de negocio: duplicado o entrega fuera de tiempo"
+          },
+          "413": {
+            "description": "El archivo pasa de 50 MB"
+          },
+          "415": {
+            "description": "El archivo no es JPEG, PNG ni PDF (se revisa su contenido)"
+          }
+        }
+      }
+    },
     "/alumno/inscripciones": {
       "post": {
         "tags": [
@@ -1434,6 +1512,63 @@
                   "$ref": "#/components/schemas/EntregaCalificada"
                 }
               }
+            }
+          },
+          "401": {
+            "description": "Sin token o token inválido (inicia sesión en /auth/login)"
+          },
+          "403": {
+            "description": "Tu rol no tiene permiso para esta operación"
+          },
+          "422": {
+            "description": "Datos con formato inválido (campos marcados en 'campos')",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDeValidacion"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo (no se revela cuál de los dos)"
+          }
+        }
+      }
+    },
+    "/profesor/entregas/{entrega_id}/archivo": {
+      "get": {
+        "tags": [
+          "profesor"
+        ],
+        "summary": "Ver el archivo de una entrega",
+        "description": "Solo el profesor del grupo (#29). 404 igual si no existe, si es de otro grupo o si\nla entrega no tiene archivo. \"inline\" para que la app o el navegador lo muestren.",
+        "operationId": "archivo_de_entrega_profesor_entregas__entrega_id__archivo_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "entrega_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "exclusiveMinimum": 0,
+              "title": "Entrega Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "El archivo que subió el alumno",
+            "content": {
+              "image/jpeg": {},
+              "image/png": {},
+              "application/pdf": {}
             }
           },
           "401": {
@@ -4374,6 +4509,21 @@
         ],
         "title": "AsistenciaDelGrupo",
         "description": "Un alumno del grupo y su estado ese día (None: aún no se pasa lista)."
+      },
+      "Body_entregar_con_archivo_alumno_tareas__tarea_id__entregas_archivo_post": {
+        "properties": {
+          "archivo": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "Archivo",
+            "description": "Foto JPEG o PNG, o PDF; máximo 50 MB"
+          }
+        },
+        "type": "object",
+        "required": [
+          "archivo"
+        ],
+        "title": "Body_entregar_con_archivo_alumno_tareas__tarea_id__entregas_archivo_post"
       },
       "CalificacionCorregida": {
         "properties": {

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import date
 
+from ..datos.archivos import EXTENSIONES, AlmacenDeArchivos, ArchivoParaDescargar
 from ..datos.postgres import BaseDeDatos
 from ..dominio.excepciones import FinalValidadaError, NoEncontradoError
 from ..dominio.personas import Profesor
@@ -21,6 +22,7 @@ from ..repositorios.profesor import RepositorioProfesor
 GRUPO_AJENO = "El grupo no existe o no es tuyo"
 INSCRIPCION_AJENA = "La inscripción no existe, no está activa o no es de tus grupos"
 TAREA_AJENA = "La tarea no existe o no es de tus grupos"
+ENTREGA_AJENA = "La entrega no existe o no es de tus grupos"
 CALIFICACION_AJENA = ("La calificación no existe, su inscripción no está activa "
                       "o no es de tus grupos")
 FINAL_VALIDADA = "La final ya está validada"
@@ -31,8 +33,9 @@ FINAL_AJENA = ("La calificación final no existe, su inscripción no está activ
 class ServicioProfesor:
     """Casos de uso del profesor. Todo se limita a SUS grupos (profesor_id del token)."""
 
-    def __init__(self, bd: BaseDeDatos) -> None:
+    def __init__(self, bd: BaseDeDatos, almacen: AlmacenDeArchivos | None = None) -> None:
         self._bd = bd
+        self._almacen = almacen   # archivos de las entregas (#29)
 
     def grupos(self, profesor: Profesor) -> list[GrupoDelProfesor]:
         with self._bd.transaccion(profesor) as cur:
@@ -102,6 +105,20 @@ class ServicioProfesor:
         if fila is None:
             raise NoEncontradoError("La entrega no existe o no es de tus grupos")
         return EntregaCalificada(**fila)
+
+    def archivo_de_entrega(self, profesor: Profesor, entrega_id: int) -> ArchivoParaDescargar:
+        """El archivo que subió el alumno (#29). Mismo 404 si la entrega no existe, si es
+        de otro profesor o si no tiene archivo en el servidor: no se revela cuál."""
+        with self._bd.transaccion(profesor) as cur:
+            fila = RepositorioProfesor(cur).archivo_de_entrega(profesor.profesor_id, entrega_id)
+        if fila is None:
+            raise NoEncontradoError(ENTREGA_AJENA)
+        ruta = self._almacen.abrir(fila["archivo_ruta"]) if fila["archivo_ruta"] else None
+        if ruta is None:
+            # Sin archivo, o entrega de antes del #29 (solo metadatos que mandó la app).
+            raise NoEncontradoError("La entrega no tiene un archivo subido")
+        tipo = fila["archivo_tipo"]
+        return ArchivoParaDescargar(ruta, tipo, f"entrega_{entrega_id}.{EXTENSIONES[tipo]}")
 
     def registrar_calificacion(self, profesor: Profesor,
                                datos: CalificacionNueva) -> CalificacionRegistrada:

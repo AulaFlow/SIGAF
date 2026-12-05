@@ -6,6 +6,20 @@ import 'package:sigaf/pantallas/admin/comun_admin.dart';
 import 'package:sigaf/pantallas/admin/profesores_admin_tab.dart';
 import 'package:sigaf/repositorios/admin_repo_falso.dart';
 import 'package:sigaf/repositorios/admin_repositorio.dart';
+import 'package:sigaf/servicios/api_cliente.dart';
+
+/// El fragmento del profesor no responde: la API no deja escribir (D20).
+class RepoSinFragmento extends AdminRepoFalso {
+  @override
+  Future<Json> cambiarProfesor(int profesorId, Json cambios) => Future.error(
+    ApiError(
+      503,
+      'Servicio no disponible',
+      'fragmento_no_disponible',
+      'El fragmento A no responde; no se puede guardar',
+    ),
+  );
+}
 
 Widget conRepo(AdminRepositorio repo) => Provider<AdminRepositorio>.value(
   value: repo,
@@ -63,6 +77,22 @@ void main() {
     await t.tap(find.text('Guardar cambios'));
     await t.pumpAndSettle();
     expect(find.text('Ese correo ya está registrado'), findsOneWidget);
+  });
+
+  testWidgets('D20: si el fragmento no responde al guardar, se ve el mensaje '
+      'de la API', (t) async {
+    await t.pumpWidget(conRepo(RepoSinFragmento()));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Díaz Laura'));
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const Key('profe-nombre')), 'Laura Elena');
+    await t.ensureVisible(find.text('Guardar cambios'));
+    await t.tap(find.text('Guardar cambios'));
+    await t.pumpAndSettle();
+    expect(
+      find.text('El fragmento A no responde; no se puede guardar'),
+      findsOneWidget,
+    );
   });
 
   test('Los nombres de centro salen de la clave de la carrera', () {

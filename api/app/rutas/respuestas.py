@@ -16,6 +16,8 @@ NO_ENCONTRADO = {404: {"description": "No existe o no es tuyo (no se revela cuá
 CONFLICTO = {409: {"description": "Regla de negocio: duplicado o entrega fuera de tiempo"}}
 FINAL_YA_VALIDADA = {409: {"description": "La final ya está validada: ya no se puede corregir"}}
 CREDENCIALES = {401: {"description": "Correo o contraseña incorrectos (siempre el mismo mensaje)"}}
+ARCHIVO = {413: {"description": "El archivo pasa de 50 MB"},
+           415: {"description": "El archivo no es JPEG, PNG ni PDF (se revisa su contenido)"}}
 SIN_ANALITICA = {503: {"description": "La base de análisis (MongoDB) no responde"}}
 # Reemplaza el 422 que FastAPI documenta por defecto ({"detail": [...]}).
 VALIDACION = {422: {"description": "Datos con formato inválido (campos marcados en 'campos')",

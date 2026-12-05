@@ -12,10 +12,12 @@ import 'package:sigaf/servicios/api_cliente.dart';
 class RepoEspia extends ProfesorRepoFalso {
   final enviados = <Map<int, String>>[];
   bool fallar = false;
+  ApiError? errorAlGuardar;
 
   @override
   Future<Json> pasarLista(int grupoId, DateTime fecha, Map<int, String> e) {
     if (fallar) throw ApiError(0, 'Sin conexión');
+    if (errorAlGuardar != null) throw errorAlGuardar!;
     enviados.add(e);
     return super.pasarLista(grupoId, fecha, e);
   }
@@ -174,6 +176,45 @@ void main() {
     expect(repo.enviados, [
       {12: 'retardo'},
     ]);
+  });
+
+  testWidgets(
+    'D20: el inicio del profe avisa si los datos vienen de la copia',
+    (t) async {
+      addTearDown(() => ApiCliente.avisoCopia.value = null);
+      await t.pumpWidget(
+        conRepo(ProfesorRepoFalso(), const InicioProfePantalla()),
+      );
+      await t.pumpAndSettle();
+      const aviso =
+          'El fragmento B no responde: estos datos vienen de su copia';
+      expect(find.text(aviso), findsNothing);
+
+      ApiCliente.avisoCopia.value = aviso;
+      await t.pump();
+      expect(find.text(aviso), findsOneWidget);
+      expect(find.text('Programación móvil'), findsOneWidget);
+    },
+  );
+
+  testWidgets('D20: si el fragmento no responde al guardar la lista, se ve el '
+      'mensaje de la API', (t) async {
+    final repo = RepoEspia()
+      ..errorAlGuardar = ApiError(
+        503,
+        'Servicio no disponible',
+        'fragmento_no_disponible',
+        'El fragmento A no responde; no se puede guardar',
+      );
+    await abrirAsistencia(t, repo);
+    await marcar(t, 12, 'retardo');
+    await t.tap(find.text('Guardar lista'));
+    await t.pumpAndSettle();
+    expect(
+      find.text('El fragmento A no responde; no se puede guardar'),
+      findsOneWidget,
+    );
+    expect(find.text('Sin guardar: 1'), findsOneWidget);
   });
 
   testWidgets('Asistencia: avisa antes de salir sin guardar', (t) async {

@@ -6,6 +6,7 @@ from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, status
+from fastapi.responses import FileResponse
 
 from ..dominio.personas import Profesor, Rol
 from ..esquemas.asistencias import AsistenciaDelGrupo, ListaDeAsistencia, ListaRegistrada
@@ -99,6 +100,23 @@ def calificar_entrega(entrega_id: IdRuta, datos: CalificacionDeEntrega,
                       profesor: ProfesorActual, servicio: Profesores) -> EntregaCalificada:
     """Calificación de 0 a 10 y retroalimentación opcional."""
     return servicio.calificar_entrega(profesor, entrega_id, datos)
+
+
+@router.get("/entregas/{entrega_id}/archivo", response_class=FileResponse,
+            summary="Ver el archivo de una entrega",
+            responses={**errores(NO_ENCONTRADO),
+                       200: {"description": "El archivo que subió el alumno",
+                             "content": {"image/jpeg": {}, "image/png": {},
+                                         "application/pdf": {}}}})
+def archivo_de_entrega(entrega_id: IdRuta, profesor: ProfesorActual,
+                       servicio: Profesores) -> FileResponse:
+    """Solo el profesor del grupo (#29). 404 igual si no existe, si es de otro grupo o si
+    la entrega no tiene archivo. "inline" para que la app o el navegador lo muestren."""
+    archivo = servicio.archivo_de_entrega(profesor, entrega_id)
+    return FileResponse(archivo.ruta, media_type=archivo.tipo, filename=archivo.nombre,
+                        content_disposition_type="inline",
+                        headers={"X-Content-Type-Options": "nosniff",
+                                 "Cache-Control": "private, no-store"})
 
 
 @router.post("/calificaciones", response_model=CalificacionRegistrada,

@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from typing import BinaryIO
+
+from ..datos.archivos import AlmacenDeArchivos, ArchivoGuardado
 from ..datos.postgres import BaseDeDatos
 from ..dominio.excepciones import NoEncontradoError
 from ..dominio.personas import Alumno
@@ -27,8 +30,9 @@ class ServicioAlumno:
     """Todo lo que hace un alumno sobre SUS datos. El alumno_id sale siempre del
     objeto Alumno (construido a partir del token), nunca de la petición."""
 
-    def __init__(self, bd: BaseDeDatos) -> None:
+    def __init__(self, bd: BaseDeDatos, almacen: AlmacenDeArchivos | None = None) -> None:
         self._bd = bd
+        self._almacen = almacen   # archivos de las entregas (#29)
 
     def mis_datos(self, alumno: Alumno) -> MisDatos:
         with self._bd.transaccion(alumno) as cur:
@@ -111,4 +115,30 @@ class ServicioAlumno:
                 raise NoEncontradoError("La tarea no existe o no es de tus grupos")
             fila = repo.registrar(tarea_id, inscripcion_id, datos)
         # Si pasó el margen, la base lanzó SG001 y aquí ya llegó EntregaFueraDeTiempoError.
+        return EntregaRegistrada(**fila)
+
+    def entregar_archivo(self, alumno: Alumno, tarea_id: int,
+                         archivo: BinaryIO) -> EntregaRegistrada:
+        """Guarda el archivo en disco y registra la entrega con su ruta (#29).
+
+        Orden: 1) que la tarea sea suya (si no, ni se toca el disco), 2) guardar el
+        archivo, 3) INSERT. Si el INSERT o el commit fallan (fuera de tiempo, ya la
+        había entregado, base caída), se borra el archivo: no quedan archivos huérfanos.
+        """
+        guardado: ArchivoGuardado | None = None
+        try:
+            with self._bd.transaccion(alumno) as cur:
+                repo = RepositorioEntregas(cur)
+                inscripcion_id = repo.inscripcion_para_tarea(tarea_id, alumno.alumno_id)
+                if inscripcion_id is None:
+                    raise NoEncontradoError("La tarea no existe o no es de tus grupos")
+                guardado = self._almacen.guardar(str(tarea_id), archivo)
+                datos = EntregaNueva(archivo_ruta=guardado.ruta,
+                                     archivo_tamano_bytes=guardado.tamano_bytes,
+                                     archivo_tipo=guardado.tipo)
+                fila = repo.registrar(tarea_id, inscripcion_id, datos)
+        except BaseException:
+            if guardado is not None:
+                self._almacen.borrar(guardado.ruta)
+            raise
         return EntregaRegistrada(**fila)

@@ -19,7 +19,10 @@ RUN pip install -r requirements.txt
 COPY app app
 
 # Usuario sin privilegios: si alguien rompe la API, no es root en el contenedor.
-RUN useradd --system --no-create-home --uid 10001 sigaf
+# /datos/entregas (#29) se crea aquí con dueño sigaf: el volumen "entregas" del compose
+# copia ese dueño la primera vez, así la API puede escribir sin ser root.
+RUN useradd --system --no-create-home --uid 10001 sigaf \
+    && mkdir -p /datos/entregas && chown sigaf /datos/entregas && chmod 750 /datos/entregas
 USER sigaf
 
 EXPOSE 8000

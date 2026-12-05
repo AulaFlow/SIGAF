@@ -211,6 +211,8 @@ services:
       - "127.0.0.1:8000:8000"
     volumes:
       - ca-publica:/ca:ro
+      # Archivos de las entregas (#29). Fuera de PostgreSQL: la base guarda solo la ruta.
+      - entregas:/datos/entregas
     depends_on:
       certificados: { condition: service_completed_successfully }
       haproxy: { condition: service_started }
@@ -261,3 +263,4 @@ volumes:
   pg-b2:
   mongo:
   respaldos:
+  entregas:

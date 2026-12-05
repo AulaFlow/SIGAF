@@ -102,6 +102,15 @@ SQL_CALIFICAR_ENTREGA = """
     RETURNING e.entrega_id, e.calificacion, e.retroalimentacion
 """
 
+# Archivo de una entrega, solo si es de una tarea de un grupo del profesor (#29).
+SQL_ARCHIVO_DE_ENTREGA = """
+    SELECT e.archivo_ruta, e.archivo_tipo
+    FROM entrega e
+    JOIN tarea t ON t.tarea_id = e.tarea_id
+    JOIN grupo g ON g.grupo_id = t.grupo_id
+    WHERE e.entrega_id = %s AND g.profesor_id = %s
+"""
+
 # Solo si la inscripción está activa y es de un grupo del profesor.
 SQL_REGISTRAR_CALIFICACION = """
     INSERT INTO calificacion (inscripcion_id, tipo, valor)
@@ -191,6 +200,10 @@ class RepositorioProfesor:
         self._cur.execute(
             SQL_CALIFICAR_ENTREGA, (calificacion, retroalimentacion, entrega_id, profesor_id)
         )
+        return self._cur.fetchone()
+
+    def archivo_de_entrega(self, profesor_id: int, entrega_id: int) -> dict | None:
+        self._cur.execute(SQL_ARCHIVO_DE_ENTREGA, (entrega_id, profesor_id))
         return self._cur.fetchone()
 
     def registrar_calificacion(self, profesor_id: int, inscripcion_id: int, tipo: str,

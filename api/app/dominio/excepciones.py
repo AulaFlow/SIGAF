@@ -52,6 +52,14 @@ class CalificacionInvalidaError(DatoInvalidoError):
     """La calificación está fuera de 0 a 10 o no es válida."""
 
 
+class ArchivoMuyGrandeError(SigafError):
+    """El archivo de una entrega pasa del máximo (50 MB, igual que el CHECK de entrega)."""
+
+
+class TipoDeArchivoNoPermitidoError(SigafError):
+    """El contenido del archivo no es JPEG, PNG ni PDF (se revisan sus primeros bytes)."""
+
+
 class ServicioNoDisponibleError(SigafError):
     """Una base de la que depende la operación no responde (p. ej. MongoDB)."""
 
