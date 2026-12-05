@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../repositorios/profesor_repositorio.dart';
 import '../../servicios/api_cliente.dart';
+import '../../widgets/aviso_copia.dart';
 import '../examenes/comun_examenes.dart';
 
 /// Crear una tarea: título, descripción, fecha límite y margen de entrega
@@ -94,7 +95,7 @@ class _NuevaTareaState extends State<NuevaTareaPantalla> {
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
       if (mounted) {
-        avisar(context, '$e', error: true);
+        avisar(context, textoDeError(e), error: true);
         setState(() {
           guardando = false;
           if (e is ApiError && e.esValidacion) {
@@ -113,111 +114,117 @@ class _NuevaTareaState extends State<NuevaTareaPantalla> {
       backgroundColor: Colors.white,
       surfaceTintColor: Colors.white,
     ),
-    body: Form(
-      key: form,
-      // Columna y no ListView: un ListView quita los campos que salen de la
-      // pantalla y entonces el Form no los valida.
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            TextFormField(
-              key: const Key('tarea-titulo'),
-              controller: titulo,
-              maxLength: 150,
-              enabled: !guardando,
-              onChanged: (_) => limpiarError('titulo'),
-              decoration: InputDecoration(
-                labelText: 'Título',
-                errorText: errorCampo('titulo'),
-              ),
-              validator: (v) =>
-                  (v ?? '').trim().isEmpty ? 'Escribe un título' : null,
-            ),
-            const SizedBox(height: 8),
-            TextFormField(
-              controller: descripcion,
-              maxLength: 5000,
-              minLines: 3,
-              maxLines: 6,
-              enabled: !guardando,
-              onChanged: (_) => limpiarError('descripcion'),
-              decoration: InputDecoration(
-                labelText: 'Descripción (opcional)',
-                errorText: errorCampo('descripcion'),
-              ),
-            ),
-            const SizedBox(height: 8),
-            OutlinedButton.icon(
-              onPressed: guardando ? null : elegirLimite,
-              icon: const Icon(Icons.event_rounded),
-              label: Text('Fecha límite: ${formatoFecha(limite)}'),
-            ),
-            if (errorCampo('fecha_limite') != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 6, left: 12),
-                child: Text(
-                  errorCampo('fecha_limite')!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+    body: ConAvisoCopia(
+      child: Form(
+        key: form,
+        // Columna y no ListView: un ListView quita los campos que salen de la
+        // pantalla y entonces el Form no los valida.
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextFormField(
+                key: const Key('tarea-titulo'),
+                controller: titulo,
+                maxLength: 150,
+                enabled: !guardando,
+                onChanged: (_) => limpiarError('titulo'),
+                decoration: InputDecoration(
+                  labelText: 'Título',
+                  errorText: errorCampo('titulo'),
                 ),
+                validator: (v) =>
+                    (v ?? '').trim().isEmpty ? 'Escribe un título' : null,
               ),
-            const SizedBox(height: 16),
-            SwitchListTile(
-              key: const Key('tarea-permite-tardia'),
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Permitir entrega tardía'),
-              subtitle: Text(
-                permiteTardia
-                    ? '48 horas por defecto; puedes cambiar el plazo.'
-                    : 'No se aceptan entregas después de la fecha límite.',
-              ),
-              value: permiteTardia,
-              onChanged: guardando
-                  ? null
-                  : (valor) => setState(() {
-                      permiteTardia = valor;
-                      erroresServidor.removeWhere(
-                        (ruta, _) => corresponde(ruta, 'margen_tardia_horas'),
-                      );
-                    }),
-            ),
-            if (permiteTardia) ...[
               const SizedBox(height: 8),
               TextFormField(
-                key: const Key('tarea-margen'),
-                controller: margen,
-                keyboardType: TextInputType.number,
+                controller: descripcion,
+                maxLength: 5000,
+                minLines: 3,
+                maxLines: 6,
                 enabled: !guardando,
-                onChanged: (_) => limpiarError('margen_tardia_horas'),
+                onChanged: (_) => limpiarError('descripcion'),
                 decoration: InputDecoration(
-                  labelText: 'Horas para entrega tardía (vacío = 48)',
-                  errorText: errorCampo('margen_tardia_horas'),
-                ),
-                validator: (v) {
-                  final t = (v ?? '').trim();
-                  if (t.isEmpty) return null;
-                  final n = int.tryParse(t);
-                  return n == null || n < 1 || n > 8760
-                      ? 'Un número de horas de 1 a 8760 (o desactiva el plazo)'
-                      : null;
-                },
-              ),
-            ] else if (errorCampo('margen_tardia_horas') != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 6, left: 12),
-                child: Text(
-                  errorCampo('margen_tardia_horas')!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                  labelText: 'Descripción (opcional)',
+                  errorText: errorCampo('descripcion'),
                 ),
               ),
-            const SizedBox(height: 24),
-            FilledButton.icon(
-              onPressed: guardando ? null : guardar,
-              icon: const Icon(Icons.save_rounded),
-              label: const Text('Crear tarea'),
-            ),
-          ],
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: guardando ? null : elegirLimite,
+                icon: const Icon(Icons.event_rounded),
+                label: Text('Fecha límite: ${formatoFecha(limite)}'),
+              ),
+              if (errorCampo('fecha_limite') != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6, left: 12),
+                  child: Text(
+                    errorCampo('fecha_limite')!,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                ),
+              const SizedBox(height: 16),
+              SwitchListTile(
+                key: const Key('tarea-permite-tardia'),
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Permitir entrega tardía'),
+                subtitle: Text(
+                  permiteTardia
+                      ? '48 horas por defecto; puedes cambiar el plazo.'
+                      : 'No se aceptan entregas después de la fecha límite.',
+                ),
+                value: permiteTardia,
+                onChanged: guardando
+                    ? null
+                    : (valor) => setState(() {
+                        permiteTardia = valor;
+                        erroresServidor.removeWhere(
+                          (ruta, _) => corresponde(ruta, 'margen_tardia_horas'),
+                        );
+                      }),
+              ),
+              if (permiteTardia) ...[
+                const SizedBox(height: 8),
+                TextFormField(
+                  key: const Key('tarea-margen'),
+                  controller: margen,
+                  keyboardType: TextInputType.number,
+                  enabled: !guardando,
+                  onChanged: (_) => limpiarError('margen_tardia_horas'),
+                  decoration: InputDecoration(
+                    labelText: 'Horas para entrega tardía (vacío = 48)',
+                    errorText: errorCampo('margen_tardia_horas'),
+                  ),
+                  validator: (v) {
+                    final t = (v ?? '').trim();
+                    if (t.isEmpty) return null;
+                    final n = int.tryParse(t);
+                    return n == null || n < 1 || n > 8760
+                        ? 'Un número de horas de 1 a 8760 (o desactiva el plazo)'
+                        : null;
+                  },
+                ),
+              ] else if (errorCampo('margen_tardia_horas') != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6, left: 12),
+                  child: Text(
+                    errorCampo('margen_tardia_horas')!,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                ),
+              const SizedBox(height: 24),
+              FilledButton.icon(
+                onPressed: guardando ? null : guardar,
+                icon: const Icon(Icons.save_rounded),
+                label: const Text('Crear tarea'),
+              ),
+            ],
+          ),
         ),
       ),
     ),

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../repositorios/profesor_repositorio.dart';
+import '../../widgets/aviso_copia.dart';
 import '../examenes/comun_examenes.dart';
 import 'comun_profe.dart';
 
@@ -111,20 +112,22 @@ class _EntregasTareaState extends State<EntregasTareaPantalla> {
       backgroundColor: Colors.white,
       surfaceTintColor: Colors.white,
     ),
-    body: Cargar<List<Json>>(
-      futuro: futuro,
-      reintentar: recargar,
-      builder: (context, entregas) => ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          if (entregas.isEmpty)
-            const Vacio(Icons.inbox_outlined, 'Nadie ha entregado esta tarea')
-          else
-            for (final e in entregas) ...[
-              tarjeta(e),
-              const SizedBox(height: 10),
-            ],
-        ],
+    body: ConAvisoCopia(
+      child: Cargar<List<Json>>(
+        futuro: futuro,
+        reintentar: recargar,
+        builder: (context, entregas) => ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            if (entregas.isEmpty)
+              const Vacio(Icons.inbox_outlined, 'Nadie ha entregado esta tarea')
+            else
+              for (final e in entregas) ...[
+                tarjeta(e),
+                const SizedBox(height: 10),
+              ],
+          ],
+        ),
       ),
     ),
   );
@@ -177,7 +180,7 @@ class _CalificarEntregaState extends State<CalificarEntregaDialogo> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          error = '$e';
+          error = textoDeError(e);
           guardando = false;
         });
       }

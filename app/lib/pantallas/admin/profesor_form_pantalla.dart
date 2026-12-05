@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../repositorios/admin_repositorio.dart';
+import '../../widgets/aviso_copia.dart';
 import '../examenes/comun_examenes.dart';
 import 'comun_admin.dart';
 
@@ -93,7 +94,7 @@ class _ProfesorFormState extends State<ProfesorFormPantalla>
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
       if (mounted) {
-        avisar(context, '$e', error: true);
+        avisar(context, textoDeError(e), error: true);
         setState(() => guardando = false);
       }
     }
@@ -121,72 +122,84 @@ class _ProfesorFormState extends State<ProfesorFormPantalla>
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: fondo,
     appBar: barraAdmin(nuevo ? 'Nuevo profesor' : 'Editar profesor'),
-    body: Form(
-      key: form,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            campo(correo, 'Correo', validarCorreo, 'profe-correo'),
-            campo(
-              contrasena,
-              nuevo ? 'Contraseña' : 'Nueva contraseña (vacío = no cambia)',
-              (v) => validarContrasena(v, opcional: !nuevo),
-              'profe-contrasena',
-              oculto: true,
-            ),
-            campo(nombre, 'Nombre', obligatorio(80), 'profe-nombre'),
-            campo(apellidos, 'Apellidos', obligatorio(120), 'profe-apellidos'),
-            campo(
-              numEmpleado,
-              'Número de empleado',
-              obligatorio(12, patron: r'^[A-Za-z0-9-]+$'),
-              'profe-empleado',
-            ),
-            if (nuevo)
-              FutureBuilder<Map<int, String>>(
-                future: opcionesCentro,
-                builder: (context, snap) => DropdownButtonFormField<int>(
-                  key: const Key('profe-centro'),
-                  initialValue: centroId,
-                  decoration: const InputDecoration(
-                    labelText: 'Centro académico',
+    body: ConAvisoCopia(
+      child: Form(
+        key: form,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              campo(correo, 'Correo', validarCorreo, 'profe-correo'),
+              campo(
+                contrasena,
+                nuevo ? 'Contraseña' : 'Nueva contraseña (vacío = no cambia)',
+                (v) => validarContrasena(v, opcional: !nuevo),
+                'profe-contrasena',
+                oculto: true,
+              ),
+              campo(nombre, 'Nombre', obligatorio(80), 'profe-nombre'),
+              campo(
+                apellidos,
+                'Apellidos',
+                obligatorio(120),
+                'profe-apellidos',
+              ),
+              campo(
+                numEmpleado,
+                'Número de empleado',
+                obligatorio(12, patron: r'^[A-Za-z0-9-]+$'),
+                'profe-empleado',
+              ),
+              if (nuevo)
+                FutureBuilder<Map<int, String>>(
+                  future: opcionesCentro,
+                  builder: (context, snap) => DropdownButtonFormField<int>(
+                    key: const Key('profe-centro'),
+                    initialValue: centroId,
+                    decoration: const InputDecoration(
+                      labelText: 'Centro académico',
+                    ),
+                    items: [
+                      for (final id
+                          in (snap.data?.keys.toList() ?? <int>[])..sort())
+                        DropdownMenuItem(
+                          value: id,
+                          child: Text(snap.data![id]!),
+                        ),
+                    ],
+                    validator: (v) => v == null ? 'Elige el centro' : null,
+                    onChanged: guardando
+                        ? null
+                        : (v) => setState(() => centroId = v),
                   ),
-                  items: [
-                    for (final id
-                        in (snap.data?.keys.toList() ?? <int>[])..sort())
-                      DropdownMenuItem(value: id, child: Text(snap.data![id]!)),
-                  ],
-                  validator: (v) => v == null ? 'Elige el centro' : null,
+                )
+              else ...[
+                Text(
+                  'Centro ${centro(widget.profesor!['centro_academico_id'])}',
+                  style: const TextStyle(color: gris),
+                ),
+                SwitchListTile(
+                  key: const Key('profe-activo'),
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Activo'),
+                  subtitle: const Text(
+                    'Apagado = dado de baja (no se borra nada)',
+                  ),
+                  value: activo,
                   onChanged: guardando
                       ? null
-                      : (v) => setState(() => centroId = v),
+                      : (v) => setState(() => activo = v),
                 ),
-              )
-            else ...[
-              Text(
-                'Centro ${centro(widget.profesor!['centro_academico_id'])}',
-                style: const TextStyle(color: gris),
-              ),
-              SwitchListTile(
-                key: const Key('profe-activo'),
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Activo'),
-                subtitle: const Text(
-                  'Apagado = dado de baja (no se borra nada)',
-                ),
-                value: activo,
-                onChanged: guardando ? null : (v) => setState(() => activo = v),
+              ],
+              const SizedBox(height: 20),
+              FilledButton.icon(
+                onPressed: guardando ? null : guardar,
+                icon: const Icon(Icons.save_rounded),
+                label: Text(nuevo ? 'Dar de alta' : 'Guardar cambios'),
               ),
             ],
-            const SizedBox(height: 20),
-            FilledButton.icon(
-              onPressed: guardando ? null : guardar,
-              icon: const Icon(Icons.save_rounded),
-              label: Text(nuevo ? 'Dar de alta' : 'Guardar cambios'),
-            ),
-          ],
+          ),
         ),
       ),
     ),

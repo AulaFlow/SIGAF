@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../repositorios/profesor_repositorio.dart';
 import '../../servicios/api_cliente.dart';
+import '../../widgets/aviso_copia.dart';
 import '../examenes/comun_examenes.dart';
 import '../examenes/examenes_profe_pantalla.dart';
 import '../mensajes/conversaciones_pantalla.dart';
@@ -64,17 +65,19 @@ class GrupoPantalla extends StatelessWidget {
           ],
         ),
       ),
-      body: TabBarView(
-        children: [
-          ResumenTab(
-            grupo: grupo,
-            abrirExamenes: () => abrirExamenes(context),
-            abrirMensajes: () => abrirMensajes(context),
-          ),
-          AlumnosTab(grupoId: grupoId),
-          AsistenciaTab(grupoId: grupoId),
-          TareasTab(grupoId: grupoId),
-        ],
+      body: ConAvisoCopia(
+        child: TabBarView(
+          children: [
+            ResumenTab(
+              grupo: grupo,
+              abrirExamenes: () => abrirExamenes(context),
+              abrirMensajes: () => abrirMensajes(context),
+            ),
+            AlumnosTab(grupoId: grupoId),
+            AsistenciaTab(grupoId: grupoId),
+            TareasTab(grupoId: grupoId),
+          ],
+        ),
       ),
     ),
   );

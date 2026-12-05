@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../repositorios/admin_repositorio.dart';
+import '../../widgets/aviso_copia.dart';
 import '../../widgets/estado.dart';
 import '../examenes/comun_examenes.dart';
 
@@ -72,7 +73,7 @@ class ListaPaginadaState extends State<ListaPaginada> {
         hayMas = nuevas.length >= paginaAdmin;
       });
     } catch (e) {
-      if (vigente()) setState(() => error = '$e');
+      if (vigente()) setState(() => error = textoDeError(e));
     } finally {
       if (vigente()) setState(() => cargando = false);
     }
