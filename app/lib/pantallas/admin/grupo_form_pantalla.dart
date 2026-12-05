@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../repositorios/admin_repositorio.dart';
+import '../../widgets/aviso_copia.dart';
 import '../examenes/comun_examenes.dart';
 import 'comun_admin.dart';
 
@@ -110,7 +111,7 @@ class _GrupoFormState extends State<GrupoFormPantalla>
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
       if (mounted) {
-        avisar(context, '$e', error: true);
+        avisar(context, textoDeError(e), error: true);
         setState(() => guardando = false);
       }
     }
@@ -136,99 +137,101 @@ class _GrupoFormState extends State<GrupoFormPantalla>
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: fondo,
     appBar: barraAdmin(nuevo ? 'Nuevo grupo' : 'Editar grupo'),
-    body: FutureBuilder<List<List<Json>>>(
-      future: catalogos,
-      builder: (context, snap) {
-        if (snap.connectionState != ConnectionState.done) {
-          return const Center(child: CircularProgressIndicator());
-        }
-        if (snap.hasError) {
-          return Center(child: Text('${snap.error}'));
-        }
-        final [materias, periodos, profesores] = snap.data!;
-        return Form(
-          key: form,
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (nuevo) ...[
-                  combo('grupo-materia', 'Materia', materiaId, [
-                    for (final m in materias)
-                      DropdownMenuItem(
-                        value: idDe(m['materia_id']),
-                        child: Text('${m['clave']} · ${m['nombre']}'),
-                      ),
-                  ], (v) => setState(() => materiaId = v)),
-                  const SizedBox(height: 14),
-                  combo('grupo-periodo', 'Periodo', periodoId, [
-                    for (final p in periodos)
-                      DropdownMenuItem(
-                        value: idDe(p['periodo_id']),
-                        child: Text('${p['clave']}'),
-                      ),
-                  ], (v) => setState(() => periodoId = v)),
-                  const SizedBox(height: 14),
-                ] else
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 14),
-                    child: Text(
-                      '${widget.grupo!['materia']} · ${widget.grupo!['periodo']}'
-                      ' · ${centro(widget.grupo!['centro_academico_id'])}',
-                      style: const TextStyle(color: gris),
-                    ),
-                  ),
-                combo('grupo-profesor', 'Profesor', profesorId, [
-                  for (final p in profesores)
-                    DropdownMenuItem(
-                      value: idDe(p['profesor_id']),
+    body: ConAvisoCopia(
+      child: FutureBuilder<List<List<Json>>>(
+        future: catalogos,
+        builder: (context, snap) {
+          if (snap.connectionState != ConnectionState.done) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (snap.hasError) {
+            return Center(child: Text(textoDeError(snap.error)));
+          }
+          final [materias, periodos, profesores] = snap.data!;
+          return Form(
+            key: form,
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (nuevo) ...[
+                    combo('grupo-materia', 'Materia', materiaId, [
+                      for (final m in materias)
+                        DropdownMenuItem(
+                          value: idDe(m['materia_id']),
+                          child: Text('${m['clave']} · ${m['nombre']}'),
+                        ),
+                    ], (v) => setState(() => materiaId = v)),
+                    const SizedBox(height: 14),
+                    combo('grupo-periodo', 'Periodo', periodoId, [
+                      for (final p in periodos)
+                        DropdownMenuItem(
+                          value: idDe(p['periodo_id']),
+                          child: Text('${p['clave']}'),
+                        ),
+                    ], (v) => setState(() => periodoId = v)),
+                    const SizedBox(height: 14),
+                  ] else
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 14),
                       child: Text(
-                        p['activo'] == false
-                            ? '${p['nombre']} (actual, no está activo)'
-                            : '${p['apellidos']} ${p['nombre']} · '
-                                  '${centro(p['centro_academico_id'])}',
+                        '${widget.grupo!['materia']} · ${widget.grupo!['periodo']}'
+                        ' · ${centro(widget.grupo!['centro_academico_id'])}',
+                        style: const TextStyle(color: gris),
                       ),
                     ),
-                ], (v) => setState(() => profesorId = v)),
-                const SizedBox(height: 14),
-                TextFormField(
-                  key: const Key('grupo-clave'),
-                  controller: clave,
-                  enabled: !guardando,
-                  decoration: const InputDecoration(
-                    labelText: 'Clave (ej. 7A)',
+                  combo('grupo-profesor', 'Profesor', profesorId, [
+                    for (final p in profesores)
+                      DropdownMenuItem(
+                        value: idDe(p['profesor_id']),
+                        child: Text(
+                          p['activo'] == false
+                              ? '${p['nombre']} (actual, no está activo)'
+                              : '${p['apellidos']} ${p['nombre']} · '
+                                    '${centro(p['centro_academico_id'])}',
+                        ),
+                      ),
+                  ], (v) => setState(() => profesorId = v)),
+                  const SizedBox(height: 14),
+                  TextFormField(
+                    key: const Key('grupo-clave'),
+                    controller: clave,
+                    enabled: !guardando,
+                    decoration: const InputDecoration(
+                      labelText: 'Clave (ej. 7A)',
+                    ),
+                    validator: obligatorio(5),
                   ),
-                  validator: obligatorio(5),
-                ),
-                const SizedBox(height: 14),
-                TextFormField(
-                  key: const Key('grupo-cupo'),
-                  controller: cupo,
-                  enabled: !guardando,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'Cupo'),
-                  validator: entero(1, 500),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  nuevo
-                      ? 'El grupo queda en el centro (fragmento) del profesor.'
-                      : 'Solo profesores del mismo centro. El cupo no puede ser '
-                            'menor que los inscritos.',
-                  style: const TextStyle(color: gris, fontSize: 12),
-                ),
-                const SizedBox(height: 20),
-                FilledButton.icon(
-                  onPressed: guardando ? null : guardar,
-                  icon: const Icon(Icons.save_rounded),
-                  label: Text(nuevo ? 'Crear grupo' : 'Guardar cambios'),
-                ),
-              ],
+                  const SizedBox(height: 14),
+                  TextFormField(
+                    key: const Key('grupo-cupo'),
+                    controller: cupo,
+                    enabled: !guardando,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(labelText: 'Cupo'),
+                    validator: entero(1, 500),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    nuevo
+                        ? 'El grupo queda en el centro (fragmento) del profesor.'
+                        : 'Solo profesores del mismo centro. El cupo no puede ser '
+                              'menor que los inscritos.',
+                    style: const TextStyle(color: gris, fontSize: 12),
+                  ),
+                  const SizedBox(height: 20),
+                  FilledButton.icon(
+                    onPressed: guardando ? null : guardar,
+                    icon: const Icon(Icons.save_rounded),
+                    label: Text(nuevo ? 'Crear grupo' : 'Guardar cambios'),
+                  ),
+                ],
+              ),
             ),
-          ),
-        );
-      },
+          );
+        },
+      ),
     ),
   );
 }

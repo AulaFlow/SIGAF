@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../repositorios/admin_repositorio.dart';
+import '../../widgets/aviso_copia.dart';
 import '../examenes/comun_examenes.dart';
 import 'comun_admin.dart';
 
@@ -120,7 +121,7 @@ class _AlumnoFormState extends State<AlumnoFormPantalla>
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
       if (mounted) {
-        avisar(context, '$e', error: true);
+        avisar(context, textoDeError(e), error: true);
         setState(() => guardando = false);
       }
     }
@@ -243,28 +244,30 @@ class _AlumnoFormState extends State<AlumnoFormPantalla>
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: fondo,
     appBar: barraAdmin(nuevo ? 'Nuevo alumno' : 'Editar alumno'),
-    body: datos == null
-        ? formulario()
-        : FutureBuilder<void>(
-            future: datos,
-            builder: (context, snap) {
-              if (snap.connectionState != ConnectionState.done) {
-                return const Center(child: CircularProgressIndicator());
-              }
-              if (snap.hasError) {
-                return Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Text(
-                      'No se pudieron leer sus datos personales: '
-                      '${snap.error}',
-                      textAlign: TextAlign.center,
+    body: ConAvisoCopia(
+      child: datos == null
+          ? formulario()
+          : FutureBuilder<void>(
+              future: datos,
+              builder: (context, snap) {
+                if (snap.connectionState != ConnectionState.done) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                if (snap.hasError) {
+                  return Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Text(
+                        'No se pudieron leer sus datos personales: '
+                        '${textoDeError(snap.error)}',
+                        textAlign: TextAlign.center,
+                      ),
                     ),
-                  ),
-                );
-              }
-              return formulario();
-            },
-          ),
+                  );
+                }
+                return formulario();
+              },
+            ),
+    ),
   );
 }
