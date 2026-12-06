@@ -36,6 +36,9 @@ def test_entrega_fuera_de_tiempo_es_regla_de_negocio():
         (ErrorBD("P0001", "El alumno ya está inscrito en esta materia en el periodo"),
          InscripcionDuplicadaError),
         (ErrorBD("P0001", "El grupo 3 no tiene cupo (40/40)"), ReglaDeNegocioError),
+        # db/16: no son duplicados, son reglas de negocio (409 regla_de_negocio)
+        (ErrorBD("P0001", "El periodo no está vigente"), ReglaDeNegocioError),
+        (ErrorBD("P0001", "La materia ya está aprobada"), ReglaDeNegocioError),
     ],
 )
 def test_traduccion_por_sqlstate(error, esperada):

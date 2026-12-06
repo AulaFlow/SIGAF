@@ -7,7 +7,11 @@ from unittest.mock import Mock
 import pytest
 from fastapi.testclient import TestClient
 
-from app.dominio.excepciones import InscripcionDuplicadaError, NoEncontradoError
+from app.dominio.excepciones import (
+    InscripcionDuplicadaError,
+    NoEncontradoError,
+    ReglaDeNegocioError,
+)
 from app.dominio.personas import Administrador, Alumno, Persona, Profesor
 from app.esquemas.administrador import DatosDeAlumno
 from app.esquemas.inscripciones import InscripcionCreada, InscripcionPorAdmin
@@ -82,6 +86,13 @@ def test_inscripcion_duplicada_es_409_con_formato(e):
     r = e.como(ADMIN).post("/admin/inscripciones", json={"grupo_id": 5, "alumno_id": 8})
     assert r.status_code == 409
     assert r.json() == {"error": "inscripcion_duplicada", "mensaje": "Ya está inscrito"}
+
+
+def test_admin_inscribe_en_periodo_no_vigente_es_409(e):
+    e.servicio.inscribir.side_effect = ReglaDeNegocioError("El periodo no está vigente")
+    r = e.como(ADMIN).post("/admin/inscripciones", json={"grupo_id": 5, "alumno_id": 8})
+    assert r.status_code == 409
+    assert r.json() == {"error": "regla_de_negocio", "mensaje": "El periodo no está vigente"}
 
 
 def test_admin_ve_datos_de_un_alumno(e):

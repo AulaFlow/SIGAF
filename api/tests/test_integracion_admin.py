@@ -44,6 +44,15 @@ def test_admin_inscribe_en_el_centro_del_grupo(bd_real):
                       AND g2.periodo_id = g.periodo_id AND i.estado = 'activa')
                   AND (SELECT count(*) FROM inscripcion i WHERE i.grupo_id = g.grupo_id
                        AND i.estado = 'activa') < g.cupo
+                  -- db/16: periodo vigente y materia no aprobada
+                  AND EXISTS (SELECT 1 FROM periodo p WHERE p.periodo_id = g.periodo_id
+                              AND (now() AT TIME ZONE 'America/Mexico_City')::date
+                                  BETWEEN p.fecha_inicio AND p.fecha_fin)
+                  AND NOT EXISTS (
+                      SELECT 1 FROM inscripcion i4 JOIN grupo g4 ON g4.grupo_id = i4.grupo_id
+                      JOIN calificacion c ON c.inscripcion_id = i4.inscripcion_id
+                      WHERE i4.alumno_id = a.alumno_id AND g4.materia_id = g.materia_id
+                        AND c.tipo = 'final' AND c.validada AND c.valor >= 6)
                 LIMIT 1""")
             par = cur.fetchone()
             if par is None:
