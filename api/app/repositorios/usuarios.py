@@ -22,6 +22,9 @@ SQL_USUARIO_POR_CORREO = """
     WHERE u.correo = %s
 """
 
+# Cada petición con token (#97): un usuario desactivado deja de entrar en el acto.
+SQL_USUARIO_ACTIVO = "SELECT activo FROM usuario WHERE usuario_id = %s"
+
 # alumno no tiene centro_academico_id: lo toma de su carrera (catálogo replicado).
 SQL_ALUMNO_DE_USUARIO = """
     SELECT a.alumno_id, c.centro_academico_id
@@ -50,6 +53,12 @@ class RepositorioUsuarios:
     def por_correo(self, correo: str) -> dict | None:
         self._cur.execute(SQL_USUARIO_POR_CORREO, (correo,))
         return self._cur.fetchone()
+
+    def activo(self, usuario_id: int) -> bool:
+        """False también si el usuario ya no existe."""
+        self._cur.execute(SQL_USUARIO_ACTIVO, (usuario_id,))
+        fila = self._cur.fetchone()
+        return bool(fila and fila["activo"])
 
     def alumno_de(self, usuario_id: int) -> list[dict]:
         self._cur.execute(SQL_ALUMNO_DE_USUARIO, (usuario_id,))
