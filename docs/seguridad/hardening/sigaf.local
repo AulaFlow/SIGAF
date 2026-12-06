@@ -1,0 +1,16 @@
+# /etc/fail2ban/jail.d/sigaf.local
+# IDS del nodo B (#91): detecta intentos fallidos de SSH en el journal y banea la IP solo en el puerto 22.
+# banaction nftables = tabla propia (inet f2b-table): no toca firewalld ni pide --reload.
+[DEFAULT]
+banaction = nftables[type=multiport]
+banaction_allports = nftables[type=allports]
+# En la Fedora se cambia IP_MAC_RICARDO por la IP de Tailscale de la Mac de Ricardo (nunca en el repo).
+ignoreip = 127.0.0.1/8 ::1 IP_MAC_RICARDO
+
+[sshd]
+enabled  = true
+backend  = systemd
+port     = ssh
+maxretry = 3
+findtime = 10m
+bantime  = 5m
