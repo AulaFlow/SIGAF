@@ -110,6 +110,8 @@ postgresql:
     superuser:
       username: postgres
       password: "${SIGAF_PASS_SUPER}"
+      sslmode: verify-full
+      sslrootcert: /run/certs/ca.crt
     replication:
       username: sigaf_replicador
       password: "${SIGAF_PASS_REPL}"
