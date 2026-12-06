@@ -55,9 +55,12 @@ CUPO_GRUPO = 40
 TAREAS_POR_GRUPO = 6
 DIAS_ASISTENCIA = 4
 
+# TRUNCATE ... CASCADE solo alcanza a las tablas con FK hacia estas. Las bitácoras no
+# tienen FK (el rastro sobrevive a los borrados), así que van con nombre; la de entregas
+# la crea db/15_reglas_academicas.sql.
 TABLAS = [
     "notificacion", "mensaje", "participante_conversacion", "conversacion",
-    "aviso", "asistencia", "bitacora_calificacion", "calificacion",
+    "aviso", "asistencia", "bitacora_calificacion_entrega", "bitacora_calificacion", "calificacion",
     "respuesta", "intento_examen", "opcion", "pregunta", "examen",
     "entrega", "tarea", "inscripcion", "horario", "grupo", "profesor",
     "alumno_datos_personales", "alumno", "materia", "periodo", "carrera", "directorio_fragmento",

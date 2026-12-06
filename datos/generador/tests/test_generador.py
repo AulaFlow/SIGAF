@@ -107,6 +107,16 @@ def test_limpiar_vacia_todas_las_tablas():
     assert "RESTART IDENTITY" in cur.sql[0]
 
 
+def test_limpiar_incluye_las_bitacoras():
+    # Sin FK, CASCADE no las vacía: si faltaran, quedarían renglones de datos ya borrados
+    # y, con RESTART IDENTITY, apuntarían a calificaciones y entregas nuevas con el mismo id.
+    cur = CursorFalso()
+    g.limpiar(cur)
+    for bitacora in ("bitacora_calificacion", "bitacora_calificacion_entrega"):
+        assert f"sigaf.{bitacora}," in cur.sql[0]
+    assert len(g.TABLAS) == len(set(g.TABLAS))       # sin repetidas
+
+
 # ---------- validaciones de main ----------
 
 def test_pesos_que_no_suman_uno(llaves, capsys):

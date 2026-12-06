@@ -14,7 +14,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.dependencias import obtener_estadisticas
-from app.dominio.excepciones import NoEncontradoError
+from app.dominio.excepciones import FinalValidadaError, NoEncontradoError
 from app.dominio.personas import Administrador, Alumno, Persona, Profesor
 from app.esquemas.alumno import (
     EntregaDelAlumno,
@@ -29,7 +29,7 @@ from app.esquemas.alumno import (
     TareaDelAlumno,
 )
 from app.esquemas.asistencias import AsistenciaDelAlumno, AsistenciaDelGrupo, ListaRegistrada
-from app.esquemas.calificaciones import CalificacionRegistrada
+from app.esquemas.calificaciones import CalificacionRegistrada, CalificacionValidada
 from app.esquemas.entregas import EntregaCalificada, EntregaDeTarea, EntregaRegistrada
 from app.esquemas.estadisticas import (
     ActividadDelAlumno,
@@ -122,6 +122,8 @@ RUTAS_PROFESOR = [("get", "/profesor/grupos"), ("get", "/profesor/grupos/4/alumn
                   ("post", "/profesor/grupos/4/tareas"),
                   ("put", "/profesor/entregas/9/calificacion"),
                   ("post", "/profesor/calificaciones"), ("get", "/profesor/grupos/4/resumen"),
+                  ("put", "/profesor/calificaciones/11/validar"),
+                  ("put", "/profesor/calificaciones/11"),
                   ("get", "/profesor/grupos/4/tareas"), ("get", "/profesor/tareas/5/entregas"),
                   ("put", "/profesor/grupos/4/asistencias"),
                   ("get", "/profesor/grupos/4/asistencias?fecha=2026-11-30"),
@@ -444,6 +446,63 @@ def test_registrar_calificacion(e):
     assert r.status_code == 201 and r.json()["tipo"] == "parcial1"
 
 
+def test_validar_calificacion_final(e):
+    e.profesores.validar_calificacion_final.return_value = CalificacionValidada(
+        calificacion_id=11, inscripcion_id=3, tipo="final", valor=8.5, validada=True)
+    r = e.como(PROFESOR).put("/profesor/calificaciones/11/validar")
+    assert r.status_code == 200
+    assert r.json() == {"calificacion_id": 11, "inscripcion_id": 3, "tipo": "final",
+                        "valor": 8.5, "validada": True}
+    assert e.profesores.validar_calificacion_final.call_args.args == (PROFESOR, 11)
+
+
+def test_validar_calificacion_ajena_responde_404(e):
+    e.profesores.validar_calificacion_final.side_effect = NoEncontradoError("no es de tus grupos")
+    r = e.como(PROFESOR).put("/profesor/calificaciones/11/validar")
+    assert r.status_code == 404
+
+
+@pytest.mark.parametrize("calificacion_id", ["0", "-3", "abc"])
+def test_validar_con_id_invalido_responde_422(e, calificacion_id):
+    r = e.como(PROFESOR).put(f"/profesor/calificaciones/{calificacion_id}/validar")
+    assert r.status_code == 422
+    e.profesores.validar_calificacion_final.assert_not_called()
+
+
+def test_corregir_calificacion(e):
+    e.profesores.corregir_calificacion.return_value = CalificacionRegistrada(
+        calificacion_id=11, inscripcion_id=3, tipo="parcial2", valor=9.0, validada=False)
+    r = e.como(PROFESOR).put("/profesor/calificaciones/11", json={"valor": "9"})
+    assert r.status_code == 200
+    assert r.json() == {"calificacion_id": 11, "inscripcion_id": 3, "tipo": "parcial2",
+                        "valor": 9.0, "validada": False}
+    profesor, calificacion_id, datos = e.profesores.corregir_calificacion.call_args.args
+    assert (profesor, calificacion_id, str(datos.valor)) == (PROFESOR, 11, "9")
+
+
+def test_corregir_final_validada_responde_409(e):
+    e.profesores.corregir_calificacion.side_effect = FinalValidadaError("La final ya está validada")
+    r = e.como(PROFESOR).put("/profesor/calificaciones/11", json={"valor": "9"})
+    assert r.status_code == 409
+    assert r.json()["error"] == "final_validada"
+    assert r.json()["mensaje"] == "La final ya está validada"
+
+
+def test_corregir_calificacion_ajena_responde_404(e):
+    e.profesores.corregir_calificacion.side_effect = NoEncontradoError("no es de tus grupos")
+    assert e.como(PROFESOR).put("/profesor/calificaciones/11",
+                                json={"valor": "9"}).status_code == 404
+
+
+@pytest.mark.parametrize("cuerpo", [{}, {"valor": "11"}, {"valor": "-1"}, {"valor": "x"},
+                                    {"valor": "9", "tipo": "final"}])
+def test_corregir_con_cuerpo_invalido_responde_422(e, cuerpo):
+    # "tipo" no se acepta: corregir no cambia el tipo (Entrada prohíbe campos de más).
+    r = e.como(PROFESOR).put("/profesor/calificaciones/11", json=cuerpo)
+    assert r.status_code == 422
+    e.profesores.corregir_calificacion.assert_not_called()
+
+
 def test_registrar_calificacion_tipo_invalido(e):
     r = e.como(PROFESOR).post("/profesor/calificaciones", json={
         "inscripcion_id": 3, "tipo": "parcial9", "valor": "8"})
@@ -616,13 +675,13 @@ def test_calificar_examen_fuera_de_escala_es_422(e):
 
 # ---------------------------------------------------------------- OpenAPI (para Kevin)
 
-def test_openapi_documenta_las_42_rutas_con_tag_resumen_y_bearer(e):
+def test_openapi_documenta_las_44_rutas_con_tag_resumen_y_bearer(e):
     esquema = e.app.openapi()
     operaciones = [(ruta, op) for ruta, metodos in esquema["paths"].items()
                    if ruta not in ("/health", "/auth/login")    # sin token: #11
                    and not ruta.startswith("/admin")                # admin: #7
                    for op in metodos.values()]
-    assert len(operaciones) == 42
+    assert len(operaciones) == 44
     for ruta, op in operaciones:
         assert op["tags"] and op["summary"], ruta
         assert op["security"] == [{"HTTPBearer": []}], ruta
