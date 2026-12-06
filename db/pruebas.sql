@@ -43,8 +43,11 @@ INSERT INTO carrera (centro_academico_id, clave, nombre) VALUES
     (1, 'ISC', 'Ingeniería en Sistemas Computacionales'),
     (2, 'LAE', 'Licenciatura en Administración de Empresas');
 
+-- Fechas relativas a hoy (hora de México): el periodo siempre está vigente, así
+-- sp_inscribir_alumno (db/16) acepta inscribir en él sin importar cuándo se corran las pruebas.
 INSERT INTO periodo (clave, fecha_inicio, fecha_fin) VALUES
-    ('2026-AGO-DIC', '2026-08-10', '2026-12-18');
+    ('2026-AGO-DIC', (now() AT TIME ZONE 'America/Mexico_City')::date - 90,
+                     (now() AT TIME ZONE 'America/Mexico_City')::date + 30);
 
 INSERT INTO materia (carrera_id, clave, nombre, creditos, semestre_sugerido) VALUES
     (1, 'ISC-701', 'Ingeniería de Datos I', 8, 7),
@@ -160,10 +163,11 @@ BEGIN
     ASSERT v = 8.00, 'Esperaba 8.00 y quedó ' || coalesce(v::text, 'NULL');
     RAISE NOTICE 'P6b OK: parcial3 de 10 a 7 -> promedio %', v;
 
+    -- db/17: sin los 3 parciales no hay promedio (antes daba 8.50 con dos).
     DELETE FROM calificacion WHERE inscripcion_id = 1 AND tipo = 'parcial3';
     SELECT promedio_parciales INTO v FROM inscripcion WHERE inscripcion_id = 1;
-    ASSERT v = 8.50, 'Esperaba 8.50 y quedó ' || coalesce(v::text, 'NULL');
-    RAISE NOTICE 'P6c OK: se borra parcial3 -> promedio %', v;
+    ASSERT v IS NULL, 'Esperaba NULL (incompleto) y quedó ' || coalesce(v::text, 'NULL');
+    RAISE NOTICE 'P6c OK: se borra parcial3 -> promedio NULL (incompleto)';
 
     ASSERT (SELECT centro_academico_id FROM calificacion WHERE inscripcion_id = 1 LIMIT 1) = 1,
         'calificación sin centro';

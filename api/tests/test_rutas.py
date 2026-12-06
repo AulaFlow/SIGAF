@@ -14,7 +14,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.dependencias import obtener_estadisticas
-from app.dominio.excepciones import FinalValidadaError, NoEncontradoError
+from app.dominio.excepciones import FinalValidadaError, NoEncontradoError, ReglaDeNegocioError
 from app.dominio.personas import Administrador, Alumno, Persona, Profesor
 from app.esquemas.alumno import (
     EntregaDelAlumno,
@@ -186,10 +186,25 @@ def test_mis_datos(e):
 def test_boleta(e):
     e.alumnos.boleta.return_value = [MateriaBoleta(
         inscripcion_id=1, materia_clave="M01", materia="Bases", parcial1=8, parcial2=None,
-        parcial3=None, promedio_parciales=8, final=None)]
+        parcial3=None, promedio_parciales=None, final=None, parciales_capturados=1)]
     r = e.como(ALUMNO).get("/alumno/boleta")
     assert r.status_code == 200 and r.json()[0]["materia"] == "Bases"
     e.alumnos.boleta.assert_called_once_with(ALUMNO)
+
+
+def test_boleta_dice_si_el_promedio_esta_incompleto(e):
+    # db/17: con un solo parcial (aunque sea 10) no hay promedio y se marca incompleto.
+    e.alumnos.boleta.return_value = [
+        MateriaBoleta(inscripcion_id=1, materia_clave="M01", materia="Bases", parcial1=10,
+                      parcial2=None, parcial3=None, promedio_parciales=None, final=None,
+                      parciales_capturados=1),
+        MateriaBoleta(inscripcion_id=2, materia_clave="M02", materia="Redes", parcial1=10,
+                      parcial2=6, parcial3=5, promedio_parciales=7, final=None,
+                      parciales_capturados=3)]
+    uno, tres = e.como(ALUMNO).get("/alumno/boleta").json()
+    assert uno["promedio_parciales"] is None and uno["parciales_capturados"] == 1
+    assert uno["estado_promedio"] == "incompleto"
+    assert tres["promedio_parciales"] == 7 and tres["estado_promedio"] == "completo"
 
 
 def test_pendientes(e):
@@ -293,6 +308,28 @@ def test_inscribirme(e):
     r = e.como(ALUMNO).post("/alumno/inscripciones", json={"grupo_id": 4})
     assert r.status_code == 201 and r.json()["alumno_id"] == 7
     e.inscripciones.inscribir.assert_called_once_with(ALUMNO, 4)
+
+
+@pytest.mark.parametrize("mensaje", ["El periodo no está vigente", "La materia ya está aprobada"])
+def test_inscribirme_rechazado_por_regla_es_409(e, mensaje):
+    # db/16: el procedimiento rechaza y la API responde 409 con el mensaje tal cual.
+    e.inscripciones.inscribir.side_effect = ReglaDeNegocioError(mensaje)
+    r = e.como(ALUMNO).post("/alumno/inscripciones", json={"grupo_id": 4})
+    assert r.status_code == 409
+    assert r.json() == {"error": "regla_de_negocio", "mensaje": mensaje}
+
+
+# db/18: mensajes de choque de horario (tal cual los da la base)
+MSG_ALUMNO = ("El horario del grupo choca con el grupo G1 de ISC-701 del alumno "
+              "(lunes de 09:00 a 11:00)")
+
+
+def test_inscribirme_con_choque_de_horario_es_409(e):
+    # db/18: el trigger de inscripcion rechaza y la API responde 409 con el mensaje.
+    e.inscripciones.inscribir.side_effect = ReglaDeNegocioError(MSG_ALUMNO)
+    r = e.como(ALUMNO).post("/alumno/inscripciones", json={"grupo_id": 4})
+    assert r.status_code == 409
+    assert r.json() == {"error": "regla_de_negocio", "mensaje": MSG_ALUMNO}
 
 
 def test_inscribirme_no_deja_colar_otro_alumno(e):

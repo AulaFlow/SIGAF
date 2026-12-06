@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import psycopg
 
-# El procedimiento valida cupo, carrera y duplicados (db/03) y bloquea el grupo.
+# El procedimiento valida cupo, carrera y duplicados (db/03), periodo vigente y
+# materia no aprobada (db/16), y bloquea el grupo. Si falla, la API responde 409.
 SQL_INSCRIBIR = "CALL sp_inscribir_alumno(%s, %s, NULL)"
 
 
