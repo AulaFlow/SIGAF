@@ -110,7 +110,7 @@ class ApiCliente {
       'Accept': 'application/json',
       if (tokenSolicitud != null) 'Authorization': 'Bearer $tokenSolicitud',
     };
-    final uri = Uri.parse('$apiUrl$path');
+    final uri = urlDeApi(path);
     http.Response r;
     try {
       final c = _clienteInyectado ?? await cliente;
