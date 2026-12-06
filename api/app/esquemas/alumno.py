@@ -3,6 +3,8 @@ from __future__ import annotations
 from datetime import datetime, time
 from typing import Literal
 
+from pydantic import Field, computed_field
+
 from .base import Salida
 
 
@@ -19,8 +21,16 @@ class MateriaBoleta(Salida):
     parcial1: float | None
     parcial2: float | None
     parcial3: float | None
+    # db/17: el promedio solo existe con los 3 parciales; antes viene null.
     promedio_parciales: float | None
     final: float | None
+    parciales_capturados: int = Field(ge=0, le=3)
+
+    @computed_field
+    @property
+    def estado_promedio(self) -> Literal["completo", "incompleto"]:
+        """'incompleto' mientras falte algún parcial (el promedio viene null)."""
+        return "completo" if self.parciales_capturados == 3 else "incompleto"
 
 
 class Pendiente(Salida):

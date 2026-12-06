@@ -66,7 +66,7 @@ esperado "8444 GET /api/health" "$(codigo $FUNNEL/api/health)" 200
 for r in /api/docs /api/redoc /api/openapi.json /api/docs/oauth2-redirect /api/%64ocs /api//docs /api/noexiste /api; do
     esperado "8444 GET $r" "$(codigo "$FUNNEL$r")" 404
 done
-esperado "8443 GET /docs (LAN, sigue)" "$(codigo $LAN/docs)" 200
+esperado "8443 GET /docs (LAN, tampoco se publica desde #88)" "$(codigo $LAN/docs)" 404
 salida="$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' -H 'Host: sigaf-mac.ejemplo.ts.net' "$FUNNEL/api/alumno/materias/")"
 esperado "8444 GET /api/alumno/materias/ (diagonal final)" "$salida" "307 https://sigaf-mac.ejemplo.ts.net/api/alumno/materias"
 salida="$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' -X POST -H 'Host: sigaf-mac.ejemplo.ts.net' "$FUNNEL/api/auth/login/")"

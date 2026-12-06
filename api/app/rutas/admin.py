@@ -189,7 +189,8 @@ def cambiar_grupo(grupo_id: IdRuta, cambios: GrupoCambios, admin: AdminActual,
 
 @router.post("/grupos/{grupo_id}/horarios", response_model=HorarioDeGrupo,
              status_code=status.HTTP_201_CREATED, summary="Agregar un horario a un grupo",
-             responses=errores(NO_ENCONTRADO))
+             responses=errores(NO_ENCONTRADO, CONFLICTO))
 def agregar_horario(grupo_id: IdRuta, horario: HorarioNuevo, admin: AdminActual,
                     servicio: Administracion) -> HorarioDeGrupo:
+    """409 si choca con otro grupo del profesor o de un alumno inscrito (db/18)."""
     return servicio.agregar_horario(admin, grupo_id, horario)
