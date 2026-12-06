@@ -138,6 +138,81 @@ def test_tarea_entrega_y_calificaciones_sin_dejar_rastro(bd_real, profesor_y_gru
             raise Revertir
 
 
+def test_validar_final_la_muestra_en_boleta_y_situacion(bd_real, profesor_y_grupo):
+    profesor, _ = profesor_y_grupo
+    with pytest.raises(Revertir):
+        with bd_real.transaccion(profesor) as cur:
+            repo = RepositorioProfesor(cur)
+            # Una inscripción activa de sus grupos que todavía no tenga final (la API no
+            # puede borrar calificaciones, así que no se "limpia" una que ya exista)
+            cur.execute("""SELECT i.inscripcion_id, i.alumno_id FROM inscripcion i
+                           JOIN grupo g ON g.grupo_id = i.grupo_id
+                           WHERE g.profesor_id = %s AND i.estado = 'activa'
+                             AND NOT EXISTS (SELECT 1 FROM calificacion c
+                                             WHERE c.inscripcion_id = i.inscripcion_id
+                                               AND c.tipo = 'final')
+                           LIMIT 1""", (profesor.profesor_id,))
+            ins = cur.fetchone()
+            if ins is None:
+                pytest.skip("todas las inscripciones del profesor ya tienen final")
+
+            def final_en_boleta():
+                cur.execute("SELECT final FROM v_boleta WHERE inscripcion_id = %s",
+                            (ins["inscripcion_id"],))
+                return cur.fetchone()["final"]
+
+            def aprobadas():
+                cur.execute("SELECT materias_aprobadas FROM v_situacion_academica "
+                            "WHERE alumno_id = %s", (ins["alumno_id"],))
+                return cur.fetchone()["materias_aprobadas"]
+
+            final = repo.registrar_calificacion(profesor.profesor_id, ins["inscripcion_id"],
+                                                "final", 9)
+            assert final["validada"] is False
+            antes = aprobadas()
+            assert final_en_boleta() is None                       # sin validar no se ve
+
+            # Otro profesor no la puede validar
+            assert repo.validar_calificacion_final(profesor.profesor_id + 10**9,
+                                                   final["calificacion_id"]) is None
+            # Un parcial no se valida por esta ruta
+            cur.execute("""SELECT c.calificacion_id FROM calificacion c
+                           JOIN inscripcion i ON i.inscripcion_id = c.inscripcion_id
+                           JOIN grupo g ON g.grupo_id = i.grupo_id
+                           WHERE g.profesor_id = %s AND c.tipo <> 'final' LIMIT 1""",
+                        (profesor.profesor_id,))
+            parcial = cur.fetchone()
+            if parcial is not None:
+                assert repo.validar_calificacion_final(profesor.profesor_id,
+                                                       parcial["calificacion_id"]) is None
+
+            # Antes de validar se puede corregir (solo el profesor del grupo la ve)
+            assert repo.calificacion_del_profesor(profesor.profesor_id + 10**9,
+                                                  final["calificacion_id"]) is None
+            assert repo.calificacion_del_profesor(profesor.profesor_id,
+                                                  final["calificacion_id"])["validada"] is False
+            corregida = repo.corregir_calificacion(final["calificacion_id"], 9.5)
+            assert float(corregida["valor"]) == 9.5
+
+            validada = repo.validar_calificacion_final(profesor.profesor_id,
+                                                       final["calificacion_id"])
+            assert validada["validada"] is True and validada["tipo"] == "final"
+            assert final_en_boleta() == 9.5                        # ahora sí, ya corregida
+            # Validada ya no se corrige: el WHERE del UPDATE la deja fuera
+            assert repo.corregir_calificacion(final["calificacion_id"], 5) is None
+            assert final_en_boleta() == 9.5
+            assert aprobadas() == antes + 1                         # y cuenta como aprobada
+            # Validar otra vez no es error
+            assert repo.validar_calificacion_final(profesor.profesor_id,
+                                                   final["calificacion_id"])["validada"] is True
+            # Con la inscripción dada de baja ya no se puede validar
+            cur.execute("UPDATE inscripcion SET estado = 'baja' WHERE inscripcion_id = %s",
+                        (ins["inscripcion_id"],))
+            assert repo.validar_calificacion_final(profesor.profesor_id,
+                                                   final["calificacion_id"]) is None
+            raise Revertir
+
+
 def test_inscribir_con_el_procedimiento(bd_real):
     with pytest.raises(Revertir):
         with bd_real.transaccion() as cur:

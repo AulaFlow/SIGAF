@@ -16,8 +16,10 @@ export SIGAF_LLAVE_SEUDONIMO="$(openssl rand -hex 32)"   # seudonimiza matrícul
 python generar_datos.py --limpiar
 ```
 
-Antes hay que crear el esquema (`db/01_tablas.sql`, `02_indices.sql`,
-`03_funciones_triggers.sql` y `05_seguridad.sql`).
+Antes hay que crear el esquema completo, `db/01_tablas.sql` a `db/15_reglas_academicas.sql`
+(en el clúster lo carga `db/patroni/post_bootstrap.sh`). El 15 hace falta porque `--limpiar`
+vacía `bitacora_calificacion_entrega` y el resumen final la cuenta: en una base sin el 15 el
+generador falla con `relation "sigaf.bitacora_calificacion_entrega" does not exist`.
 
 Las matrículas se guardan seudonimizadas (HMAC) y los nombres cifrados (AES-256).
 **Guarda las dos llaves**: sin la misma `SIGAF_LLAVE_DATOS` no se pueden volver a leer

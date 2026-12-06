@@ -4,10 +4,15 @@ from datetime import date
 
 from ..datos.archivos import EXTENSIONES, AlmacenDeArchivos, ArchivoParaDescargar
 from ..datos.postgres import BaseDeDatos
-from ..dominio.excepciones import NoEncontradoError
+from ..dominio.excepciones import FinalValidadaError, NoEncontradoError
 from ..dominio.personas import Profesor
 from ..esquemas.asistencias import AsistenciaDelGrupo, ListaDeAsistencia, ListaRegistrada
-from ..esquemas.calificaciones import CalificacionNueva, CalificacionRegistrada
+from ..esquemas.calificaciones import (
+    CalificacionCorregida,
+    CalificacionNueva,
+    CalificacionRegistrada,
+    CalificacionValidada,
+)
 from ..esquemas.entregas import CalificacionDeEntrega, EntregaCalificada, EntregaDeTarea
 from ..esquemas.profesor import AlumnoDelGrupo, GrupoDelProfesor
 from ..esquemas.tareas import Tarea, TareaDelGrupo, TareaNueva
@@ -18,6 +23,11 @@ GRUPO_AJENO = "El grupo no existe o no es tuyo"
 INSCRIPCION_AJENA = "La inscripción no existe, no está activa o no es de tus grupos"
 TAREA_AJENA = "La tarea no existe o no es de tus grupos"
 ENTREGA_AJENA = "La entrega no existe o no es de tus grupos"
+CALIFICACION_AJENA = ("La calificación no existe, su inscripción no está activa "
+                      "o no es de tus grupos")
+FINAL_VALIDADA = "La final ya está validada"
+FINAL_AJENA = ("La calificación final no existe, su inscripción no está activa "
+               "o no es de tus grupos")
 
 
 class ServicioProfesor:
@@ -119,3 +129,33 @@ class ServicioProfesor:
         if fila is None:
             raise NoEncontradoError(INSCRIPCION_AJENA)
         return CalificacionRegistrada(**fila)
+
+    def corregir_calificacion(self, profesor: Profesor, calificacion_id: int,
+                              datos: CalificacionCorregida) -> CalificacionRegistrada:
+        """Cambia el valor de un parcial o de una final que todavía no está validada.
+
+        404 si no es suya (o la inscripción no está activa); 409 si es una final validada."""
+        with self._bd.transaccion(profesor) as cur:
+            repo = RepositorioProfesor(cur)
+            actual = repo.calificacion_del_profesor(profesor.profesor_id, calificacion_id)
+            if actual is None:
+                raise NoEncontradoError(CALIFICACION_AJENA)
+            if actual["tipo"] == "final" and actual["validada"]:
+                raise FinalValidadaError(FINAL_VALIDADA)
+            fila = repo.corregir_calificacion(calificacion_id, datos.valor)
+        if fila is None:      # no debería pasar: la fila está bloqueada desde el paso 1
+            raise FinalValidadaError(FINAL_VALIDADA)
+        return CalificacionRegistrada(**fila)
+
+    def validar_calificacion_final(self, profesor: Profesor,
+                                   calificacion_id: int) -> CalificacionValidada:
+        """Marca la final como validada; desde ahí cuenta en la boleta y la situación académica.
+
+        Validar dos veces no es un error: la fila ya validada se devuelve igual."""
+        with self._bd.transaccion(profesor) as cur:
+            fila = RepositorioProfesor(cur).validar_calificacion_final(
+                profesor.profesor_id, calificacion_id
+            )
+        if fila is None:
+            raise NoEncontradoError(FINAL_AJENA)
+        return CalificacionValidada(**fila)

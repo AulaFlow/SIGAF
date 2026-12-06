@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../repositorios/examenes_repositorio.dart';
 import '../../servicios/archivos.dart';
 import 'comun_examenes.dart';
+import 'fechas.dart';
 import 'selector_archivo.dart';
 import '../../widgets/aviso_copia.dart';
 
@@ -50,6 +51,7 @@ class _CrearExamenState extends State<CrearExamenPantalla> {
   String tipo = 'en_linea';
   DateTime? abre;
   DateTime? cierra;
+  bool cierraElegido = false;
   final preguntas = [PreguntaBorrador()];
   ArchivoElegido? archivo;
   bool enviando = false;
@@ -75,22 +77,27 @@ class _CrearExamenState extends State<CrearExamenPantalla> {
     );
     if (dia == null) return null;
     if (!mounted) return null;
-    final hora = await showTimePicker(
-      context: context,
-      initialTime: TimeOfDay.fromDateTime(base),
-    );
+    final hora = await elegirHora24(context, TimeOfDay.fromDateTime(base));
     if (hora == null) return null;
     return DateTime(dia.year, dia.month, dia.day, hora.hour, hora.minute);
   }
 
   Future<void> elegirAbre() async {
     final f = await elegirFechaHora(abre);
-    if (f != null && mounted) setState(() => abre = f);
+    if (f == null || !mounted) return;
+    setState(() {
+      abre = f;
+      if (!cierraElegido) cierra = f.add(duracionPorDefecto);
+    });
   }
 
   Future<void> elegirCierra() async {
     final f = await elegirFechaHora(cierra ?? abre);
-    if (f != null && mounted) setState(() => cierra = f);
+    if (f == null || !mounted) return;
+    setState(() {
+      cierra = f;
+      cierraElegido = true;
+    });
   }
 
   void agregarPregunta() {
@@ -116,11 +123,8 @@ class _CrearExamenState extends State<CrearExamenPantalla> {
   String? validar() {
     final t = titulo.text.trim();
     if (t.isEmpty) return 'Escribe el título del examen';
-    if (abre == null || cierra == null) {
-      return 'Elige cuándo abre y cuándo cierra el examen';
-    }
-    if (!cierra!.isAfter(abre!)) return 'El cierre debe ser después de la apertura';
-    if (!cierra!.isAfter(DateTime.now())) return 'El cierre ya pasó';
+    final ventana = validarVentana(abre, cierra, DateTime.now());
+    if (ventana != null) return ventana;
     if (tipo == 'archivo') {
       return archivo == null ? 'Sube el archivo del examen' : null;
     }
@@ -172,8 +176,8 @@ class _CrearExamenState extends State<CrearExamenPantalla> {
         'tipo': tipo,
         'titulo': titulo.text.trim(),
         'instrucciones': instr.isEmpty ? null : instr,
-        'abre_en': abre!.toUtc().toIso8601String(),
-        'cierra_en': cierra!.toUtc().toIso8601String(),
+        'abre_en': fechaParaApi(abre!),
+        'cierra_en': fechaParaApi(cierra!),
       };
       if (tipo == 'en_linea') {
         examen['preguntas'] = [
@@ -429,7 +433,8 @@ class _CrearExamenState extends State<CrearExamenPantalla> {
                           SelectorArchivo(
                             valor: archivo,
                             habilitado: !enviando,
-                            texto: 'Sube el examen (PDF, Word, imagen, etc.) '
+                            texto:
+                                'Sube el examen (PDF, Word, imagen, etc.) '
                                 'de hasta 50 MB',
                             alCambiar: (v) => setState(() => archivo = v),
                           ),
@@ -442,8 +447,7 @@ class _CrearExamenState extends State<CrearExamenPantalla> {
                       const SizedBox(height: 12),
                     ],
                     OutlinedButton.icon(
-                      onPressed:
-                          enviando || preguntas.length >= maxPreguntas
+                      onPressed: enviando || preguntas.length >= maxPreguntas
                           ? null
                           : agregarPregunta,
                       icon: const Icon(Icons.add_rounded),

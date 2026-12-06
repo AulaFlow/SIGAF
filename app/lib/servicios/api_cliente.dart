@@ -16,6 +16,9 @@ const codigosDeFragmento = {
   'confirmacion_pendiente',
 };
 
+// 403 del HAProxy de Funnel (#90): /api/admin solo desde la tailnet.
+const codigoAdminSoloTailnet = 'admin_solo_tailnet';
+
 class ApiError implements Exception {
   final int status;
   final String mensaje;
@@ -106,7 +109,7 @@ class ApiCliente {
   ]) async {
     final solicitud = http.Request(
       method.toUpperCase(),
-      Uri.parse('$apiUrl$path'),
+      urlDeApi(path),
     );
     solicitud.headers['Content-Type'] = 'application/json';
     if (body != null) {
@@ -120,7 +123,7 @@ class ApiCliente {
     String nombre,
     List<int> bytes,
   ) async {
-    final solicitud = http.MultipartRequest('POST', Uri.parse('$apiUrl$path'));
+    final solicitud = http.MultipartRequest('POST', urlDeApi(path));
     solicitud.files.add(
       http.MultipartFile.fromBytes('archivo', bytes, filename: nombre),
     );
@@ -128,7 +131,7 @@ class ApiCliente {
   }
 
   Future<http.Response> descargarArchivo(String path) async {
-    final solicitud = http.Request('GET', Uri.parse('$apiUrl$path'));
+    final solicitud = http.Request('GET', urlDeApi(path));
     final respuesta = await _enviar(
       solicitud,
       binario: true,
@@ -192,7 +195,9 @@ class ApiCliente {
     if (r.statusCode == 503) {
       mensaje = 'Servicio no disponible';
     } else if (r.statusCode == 403) {
-      mensaje = 'No tienes permiso';
+      mensaje = data is Map && data['mensaje'] != null
+          ? data['mensaje'].toString()
+          : 'No tienes permiso';
     } else if (data is Map && data['mensaje'] != null) {
       mensaje = data['mensaje'].toString();
     } else if (r.statusCode == 422) {

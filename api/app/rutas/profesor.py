@@ -10,7 +10,12 @@ from fastapi.responses import FileResponse
 
 from ..dominio.personas import Profesor, Rol
 from ..esquemas.asistencias import AsistenciaDelGrupo, ListaDeAsistencia, ListaRegistrada
-from ..esquemas.calificaciones import CalificacionNueva, CalificacionRegistrada
+from ..esquemas.calificaciones import (
+    CalificacionCorregida,
+    CalificacionNueva,
+    CalificacionRegistrada,
+    CalificacionValidada,
+)
 from ..esquemas.entregas import CalificacionDeEntrega, EntregaCalificada, EntregaDeTarea
 from ..esquemas.estadisticas import ResumenDeGrupo
 from ..esquemas.examenes import (
@@ -23,7 +28,7 @@ from ..esquemas.examenes import (
 from ..esquemas.profesor import AlumnoDelGrupo, GrupoDelProfesor
 from ..esquemas.tareas import Tarea, TareaDelGrupo, TareaNueva
 from ..seguridad import requiere_rol
-from .respuestas import CONFLICTO, NO_ENCONTRADO, SIN_ANALITICA, errores
+from .respuestas import CONFLICTO, FINAL_YA_VALIDADA, NO_ENCONTRADO, SIN_ANALITICA, errores
 from .servicios import Estadisticas, Examenes, IdRuta, Profesores
 
 router = APIRouter(prefix="/profesor", tags=["profesor"], responses=errores())
@@ -121,6 +126,26 @@ def registrar_calificacion(datos: CalificacionNueva, profesor: ProfesorActual,
                            servicio: Profesores) -> CalificacionRegistrada:
     """Parcial o final de una inscripción de sus grupos."""
     return servicio.registrar_calificacion(profesor, datos)
+
+
+@router.put("/calificaciones/{calificacion_id}", response_model=CalificacionRegistrada,
+            summary="Corregir una calificación",
+            responses=errores(NO_ENCONTRADO, FINAL_YA_VALIDADA))
+def corregir_calificacion(calificacion_id: IdRuta, datos: CalificacionCorregida,
+                          profesor: ProfesorActual,
+                          servicio: Profesores) -> CalificacionRegistrada:
+    """Nuevo valor (0 a 10) de un parcial o de una final de sus grupos. Una final ya validada no
+    se puede corregir (409). El cambio queda en la bitácora de calificaciones."""
+    return servicio.corregir_calificacion(profesor, calificacion_id, datos)
+
+
+@router.put("/calificaciones/{calificacion_id}/validar", response_model=CalificacionValidada,
+            summary="Validar una calificación final", responses=errores(NO_ENCONTRADO))
+def validar_calificacion_final(calificacion_id: IdRuta, profesor: ProfesorActual,
+                               servicio: Profesores) -> CalificacionValidada:
+    """Solo finales de inscripciones activas de sus grupos. Desde que se valida, cuenta en
+    la boleta y la situación académica del alumno. 404 si no existe, no es final o no es suya."""
+    return servicio.validar_calificacion_final(profesor, calificacion_id)
 
 
 @router.get("/grupos/{grupo_id}/resumen", response_model=list[ResumenDeGrupo],

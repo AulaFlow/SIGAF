@@ -8,9 +8,9 @@ Las firmas las fijó el #23 (alex) y las rutas dependen de ellas:
 En el código de la app no hay ningún usuario falso: los de prueba viven solo en
 tests/, con dependency_overrides.
 
-Decisión: el token no se revisa contra la base en cada petición (sin estado). Si un
-administrador desactiva una cuenta, su token sigue sirviendo hasta que venza; por eso
-la vida del token es corta (SIGAF_JWT_MINUTOS, 60 por defecto).
+Decisión (#97, QA del 06/12): además de la firma y la vigencia, cada petición revisa
+usuario.activo en la base (tabla replicada: cualquier fragmento sirve). Si un
+administrador desactiva una cuenta, su token deja de servir en el acto (401).
 """
 
 from __future__ import annotations
@@ -23,7 +23,9 @@ import jwt
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
+from .datos.postgres import BaseDeDatos
 from .dominio.personas import Administrador, Alumno, Persona, Profesor, Rol
+from .repositorios.usuarios import RepositorioUsuarios
 
 esquema_bearer = HTTPBearer(auto_error=False, description="Token JWT de POST /auth/login (#11)")
 
@@ -100,9 +102,24 @@ def _persona_de(claims: dict[str, Any]) -> Persona:
             return Administrador(usuario_id, correo, centro)
 
 
+def activo_en(bd: BaseDeDatos) -> Callable[[int], bool]:
+    """usuario_id -> ¿sigue activo? Si la base no responde da 503: nunca deja pasar sin revisar."""
+    def activo(usuario_id: int) -> bool:
+        with bd.transaccion(solo_lectura=True) as cur:
+            return RepositorioUsuarios(cur).activo(usuario_id)
+
+    return activo
+
+
+def comprobador_de_activo(request: Request) -> Callable[[int], bool]:
+    # La base se pide hasta usarla: sin token válido, el 401 sale sin tocarla.
+    return lambda usuario_id: activo_en(request.app.state.bd)(usuario_id)
+
+
 def usuario_actual(
     request: Request,
     credenciales: Annotated[HTTPAuthorizationCredentials | None, Depends(esquema_bearer)],
+    activo: Annotated[Callable[[int], bool], Depends(comprobador_de_activo)],
 ) -> Persona:
     """Lee el token de 'Authorization: Bearer <token>' y regresa la persona.
 
@@ -112,7 +129,10 @@ def usuario_actual(
     if credenciales is None:
         raise NO_AUTENTICADO
     llave = request.app.state.config.jwt_llave   # la guarda crear_app()
-    return persona_desde_token(credenciales.credentials, llave)
+    persona = persona_desde_token(credenciales.credentials, llave)
+    if not activo(persona.usuario_id):
+        raise NO_AUTENTICADO
+    return persona
 
 
 UsuarioActual = Annotated[Persona, Depends(usuario_actual)]
