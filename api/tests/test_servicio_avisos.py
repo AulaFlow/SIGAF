@@ -6,7 +6,12 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from app.datos.enrutador import BaseDistribuida, Enrutador, armar_fragmentos
+from app.datos.enrutador import (
+    SQL_REGISTRAR_DECISION,
+    BaseDistribuida,
+    Enrutador,
+    armar_fragmentos,
+)
 from app.dominio.excepciones import NoEncontradoError
 from app.dominio.personas import Administrador, Alumno, Profesor
 from app.esquemas.avisos import ADMINISTRACION, GENERAL, MAX_AVISOS, AvisoNuevo
@@ -166,7 +171,10 @@ def test_general_en_a_y_b_con_el_mismo_id_y_la_misma_hora():
     s, pool_a, pool_b = distribuida()
     pool_a.conexion.cursor_falso.responder({"aviso_id": 6, "publicado_en": AHORA})
     s.publicar_general(ADMIN, NUEVO)
-    assert sql(pool_a) == [(SQL_PUBLICAR, (1, None, "Examen", "El lunes"))]
+    assert sql(pool_a) == [                               # la decisión del 2PC va en A (db/14)
+        (SQL_PUBLICAR, (1, None, "Examen", "El lunes")),
+        (SQL_REGISTRAR_DECISION, (pool_a.conexion.gid,)),
+    ]
     assert sql(pool_b) == [(SQL_COPIAR_GENERAL, (6, 1, "Examen", "El lunes", AHORA))]
     for pool in (pool_a, pool_b):                         # 2PC completo en los dos
         assert pool.conexion.tpc == ["begin", "prepare", "commit"]

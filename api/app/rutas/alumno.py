@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, File, UploadFile, status
 
 from ..dominio.personas import Alumno, Rol
 from ..esquemas.alumno import (
@@ -29,7 +29,7 @@ from ..esquemas.examenes import (
 )
 from ..esquemas.inscripciones import InscripcionCreada, InscripcionNueva
 from ..seguridad import requiere_rol
-from .respuestas import CONFLICTO, NO_ENCONTRADO, SIN_ANALITICA, errores
+from .respuestas import ARCHIVO, CONFLICTO, NO_ENCONTRADO, SIN_ANALITICA, errores
 from .servicios import Alumnos, Estadisticas, Examenes, IdRuta, Inscripciones
 
 router = APIRouter(prefix="/alumno", tags=["alumno"], responses=errores())
@@ -104,6 +104,21 @@ def entregar(tarea_id: IdRuta, datos: EntregaNueva, alumno: AlumnoActual,
              servicio: Alumnos) -> EntregaRegistrada:
     """La fecha la pone la base. Pasado el margen de la tarea se rechaza (409)."""
     return servicio.entregar(alumno, tarea_id, datos)
+
+
+@router.post("/tareas/{tarea_id}/entregas/archivo", response_model=EntregaRegistrada,
+             status_code=status.HTTP_201_CREATED, summary="Entregar una tarea con su archivo",
+             responses=errores(NO_ENCONTRADO, CONFLICTO, ARCHIVO))
+def entregar_con_archivo(
+    tarea_id: IdRuta,
+    archivo: Annotated[UploadFile, File(description="Foto JPEG o PNG, o PDF; máximo 50 MB")],
+    alumno: AlumnoActual,
+    servicio: Alumnos,
+) -> EntregaRegistrada:
+    """multipart/form-data con el campo "archivo" (#29). El tipo se revisa por el
+    contenido, no por el nombre; el nombre en el servidor lo pone la API.
+    La fecha la pone la base: pasado el margen de la tarea se rechaza (409)."""
+    return servicio.entregar_archivo(alumno, tarea_id, archivo.file)
 
 
 @router.post("/inscripciones", response_model=InscripcionCreada,

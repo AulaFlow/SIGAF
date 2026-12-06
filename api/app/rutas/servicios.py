@@ -19,12 +19,12 @@ from ..servicios.mensajes import ServicioMensajes
 from ..servicios.profesor import ServicioProfesor
 
 
-def servicio_alumno(bd: BD) -> ServicioAlumno:
-    return ServicioAlumno(bd)
+def servicio_alumno(bd: BD, request: Request) -> ServicioAlumno:
+    return ServicioAlumno(bd, request.app.state.almacen)    # archivos de entregas (#29)
 
 
-def servicio_profesor(bd: BD) -> ServicioProfesor:
-    return ServicioProfesor(bd)
+def servicio_profesor(bd: BD, request: Request) -> ServicioProfesor:
+    return ServicioProfesor(bd, request.app.state.almacen)
 
 
 def servicio_examenes(bd: BD) -> ServicioExamenes:

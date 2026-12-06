@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../repositorios/profesor_repositorio.dart';
+import '../../widgets/aviso_copia.dart';
 import '../examenes/comun_examenes.dart';
 import 'comun_profe.dart';
 
@@ -145,7 +146,7 @@ class _CalificarDialogoState extends State<CalificarDialogo> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          error = '$e';
+          error = textoDeError(e);
           guardando = false;
         });
       }

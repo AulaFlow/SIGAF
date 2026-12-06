@@ -6,6 +6,8 @@ import '../repositorios/alumno_repositorio.dart';
 import '../servicios/sesion.dart';
 import '../widgets/estado.dart';
 import 'lista_pantalla.dart';
+import 'situacion_pantalla.dart';
+import 'aula_alumno_pantalla.dart';
 import 'examenes/examenes_alumno_pantalla.dart';
 import 'tareas/tareas_pantalla.dart';
 import 'mensajes/conversaciones_pantalla.dart';
@@ -35,6 +37,8 @@ class _InicioState extends State<InicioPantalla> {
     'Tareas',
     'Exámenes',
     'Mensajes',
+    'Mi aula',
+    'Mi situacion',
   ];
 
   static const icons = [
@@ -43,6 +47,8 @@ class _InicioState extends State<InicioPantalla> {
     Icons.assignment_rounded,
     Icons.quiz_rounded,
     Icons.forum_rounded,
+    Icons.school_outlined,
+    Icons.insights_rounded,
   ];
 
   void navegar(int i) {
@@ -305,13 +311,23 @@ class _InicioState extends State<InicioPantalla> {
             break;
 
           case 3:
-            pagina = ExamenesAlumnoPantalla(key: ValueKey('examenes-$revision'));
+            pagina = ExamenesAlumnoPantalla(
+              key: ValueKey('examenes-$revision'),
+            );
             break;
 
           case 4:
             pagina = ConversacionesPantalla(
               key: ValueKey('mensajes-$revision'),
             );
+            break;
+
+          case 6:
+            pagina = const SituacionPantalla();
+            break;
+
+          case 5:
+            pagina = AulaAlumnoPantalla(key: ValueKey('aula-$revision'));
             break;
 
           default:
@@ -343,6 +359,8 @@ class _InicioState extends State<InicioPantalla> {
               : NavigationBar(
                   backgroundColor: Colors.white,
                   indicatorColor: const Color(0xFFE0E7FF),
+                  labelBehavior:
+                      NavigationDestinationLabelBehavior.onlyShowSelected,
                   selectedIndex: index,
                   onDestinationSelected: navegar,
                   destinations: [

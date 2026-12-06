@@ -167,7 +167,7 @@ class ProfesorAdmin(Salida):
     apellidos: str
 
 
-class Horario(Salida):
+class HorarioDeGrupo(Salida):
     horario_id: int
     dia_semana: int
     hora_inicio: time
@@ -187,7 +187,7 @@ class GrupoAdmin(Salida):
     clave: str
     cupo: int
     inscritos: int
-    horarios: list[Horario] = []
+    horarios: list[HorarioDeGrupo] = []
 
 
 class Carrera(Salida):

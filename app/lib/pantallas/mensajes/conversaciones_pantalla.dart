@@ -7,6 +7,7 @@ import '../../widgets/estado.dart';
 import '../examenes/comun_examenes.dart';
 import 'chat_pantalla.dart';
 import 'nuevo_directo_pantalla.dart';
+import '../../widgets/aviso_copia.dart';
 
 class ConversacionesPantalla extends StatefulWidget {
   final bool conScaffold;
@@ -141,7 +142,7 @@ class _ConversacionesState extends State<ConversacionesPantalla> {
         return const Center(child: CircularProgressIndicator());
       }
       if (snap.hasError) {
-        return MensajeError(texto: '${snap.error}', reintentar: recargar);
+        return MensajeError(texto: textoDeError(snap.error), reintentar: recargar);
       }
       final todas = snap.data!;
       final grupos = todas.where((c) => c['tipo'] == 'grupo').toList();
@@ -170,7 +171,10 @@ class _ConversacionesState extends State<ConversacionesPantalla> {
   );
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      ConAvisoCopia(child: _pantalla(context));
+
+  Widget _pantalla(BuildContext context) {
     final boton = FloatingActionButton.extended(
       heroTag: 'nuevo-directo',
       onPressed: nuevoDirecto,

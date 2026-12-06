@@ -36,6 +36,8 @@ import psycopg
 from faker import Faker
 from psycopg import sql
 
+from nombres_catalogos import CARRERAS
+
 # Centros académicos y su peso relativo en número de alumnos (estimación
 # sintética; se puede cambiar con --pesos).
 CENTROS: list[tuple[str, str]] = [
@@ -55,9 +57,12 @@ CUPO_GRUPO = 40
 TAREAS_POR_GRUPO = 6
 DIAS_ASISTENCIA = 4
 
+# TRUNCATE ... CASCADE solo alcanza a las tablas con FK hacia estas. Las bitácoras no
+# tienen FK (el rastro sobrevive a los borrados), así que van con nombre; la de entregas
+# la crea db/15_reglas_academicas.sql.
 TABLAS = [
     "notificacion", "mensaje", "participante_conversacion", "conversacion",
-    "aviso", "asistencia", "bitacora_calificacion", "calificacion",
+    "aviso", "asistencia", "bitacora_calificacion_entrega", "bitacora_calificacion", "calificacion",
     "respuesta", "intento_examen", "opcion", "pregunta", "examen",
     "entrega", "tarea", "inscripcion", "horario", "grupo", "profesor",
     "alumno_datos_personales", "alumno", "materia", "periodo", "carrera", "directorio_fragmento",
@@ -127,7 +132,7 @@ def catalogos(cur: psycopg.Cursor, ctx: Contexto, rng: random.Random) -> None:
             cur.execute(
                 "INSERT INTO carrera (centro_academico_id, clave, nombre) "
                 "VALUES (%s, %s, %s) RETURNING carrera_id",
-                (centro_id, f"{clave_centro}-{n}", f"Carrera {n} de {clave_centro}"),
+                (centro_id, f"{clave_centro}-{n}", CARRERAS[f"{clave_centro}-{n}"][0]),
             )
             ctx.carreras[cur.fetchone()[0]] = centro_id
 
@@ -139,10 +144,10 @@ def catalogos(cur: psycopg.Cursor, ctx: Contexto, rng: random.Random) -> None:
         )
         ctx.periodos[clave] = cur.fetchone()[0]
 
-    for carrera_id in ctx.carreras:
+    for carrera_id, (_, materias) in zip(ctx.carreras, CARRERAS.values()):
         filas = [
             (carrera_id, f"M{carrera_id:02d}-{n:02d}",
-             f"Materia {n} de {carrera_id:02d}", rng.choice([6, 8, 10]), (n - 1) // 2 + 1)
+             materias[n - 1], rng.choice([6, 8, 10]), (n - 1) // 2 + 1)
             for n in range(1, MATERIAS_POR_CARRERA + 1)
         ]
         ctx.materias[carrera_id] = insertar_devolviendo(

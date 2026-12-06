@@ -1,7 +1,11 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../repositorios/profesor_repositorio.dart';
+import '../../config.dart';
+import '../../servicios/sesion.dart';
+import '../../widgets/aviso_copia.dart';
 import '../examenes/comun_examenes.dart';
 import 'comun_profe.dart';
 
@@ -38,6 +42,61 @@ class _EntregasTareaState extends State<EntregasTareaPantalla> {
     if (guardado == true && mounted) {
       avisar(context, 'Entrega calificada');
       recargar();
+    }
+  }
+
+  final descargando = <int>{};
+
+  Future<void> descargar(Json entrega) async {
+    final id = idDe(entrega['entrega_id']);
+
+    if (descargando.contains(id)) return;
+
+    final api = context.read<Sesion>().api;
+
+    setState(() => descargando.add(id));
+
+    try {
+      final respuesta = await api.descargarArchivo(
+        '/profesor/entregas/$id/archivo',
+      );
+
+      if (!mounted) return;
+
+      final tipo = (respuesta.headers['content-type'] ?? '')
+          .split(';')
+          .first
+          .trim()
+          .toLowerCase();
+
+      final extension = switch (tipo) {
+        'application/pdf' => 'pdf',
+        'image/jpeg' => 'jpg',
+        'image/png' => 'png',
+        _ => null,
+      };
+
+      if (extension == null) {
+        throw Exception('Formato de archivo no permitido');
+      }
+
+      final guardado = await FilePicker.saveFile(
+        fileName: 'entrega_$id.$extension',
+        bytes: respuesta.bodyBytes,
+        mimeType: tipo,
+      );
+
+      if (mounted && guardado != null) {
+        avisar(context, 'Archivo descargado correctamente');
+      }
+    } catch (e) {
+      if (mounted) {
+        avisar(context, textoDeError(e));
+      }
+    } finally {
+      if (mounted) {
+        setState(() => descargando.remove(id));
+      }
     }
   }
 
@@ -91,6 +150,20 @@ class _EntregasTareaState extends State<EntregasTareaPantalla> {
                 ),
             ],
           ),
+          if (!demo && e['archivo_ruta'] != null) ...[
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: descargando.contains(idDe(e['entrega_id']))
+                  ? null
+                  : () => descargar(e),
+              icon: const Icon(Icons.download_rounded),
+              label: Text(
+                descargando.contains(idDe(e['entrega_id']))
+                    ? 'Descargando...'
+                    : 'Descargar archivo',
+              ),
+            ),
+          ],
           if ('${e['retroalimentacion'] ?? ''}'.isNotEmpty) ...[
             const SizedBox(height: 8),
             Text(
@@ -111,20 +184,22 @@ class _EntregasTareaState extends State<EntregasTareaPantalla> {
       backgroundColor: Colors.white,
       surfaceTintColor: Colors.white,
     ),
-    body: Cargar<List<Json>>(
-      futuro: futuro,
-      reintentar: recargar,
-      builder: (context, entregas) => ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          if (entregas.isEmpty)
-            const Vacio(Icons.inbox_outlined, 'Nadie ha entregado esta tarea')
-          else
-            for (final e in entregas) ...[
-              tarjeta(e),
-              const SizedBox(height: 10),
-            ],
-        ],
+    body: ConAvisoCopia(
+      child: Cargar<List<Json>>(
+        futuro: futuro,
+        reintentar: recargar,
+        builder: (context, entregas) => ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            if (entregas.isEmpty)
+              const Vacio(Icons.inbox_outlined, 'Nadie ha entregado esta tarea')
+            else
+              for (final e in entregas) ...[
+                tarjeta(e),
+                const SizedBox(height: 10),
+              ],
+          ],
+        ),
       ),
     ),
   );
@@ -177,7 +252,7 @@ class _CalificarEntregaState extends State<CalificarEntregaDialogo> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          error = '$e';
+          error = textoDeError(e);
           guardando = false;
         });
       }

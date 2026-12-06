@@ -1,0 +1,122 @@
+# SIGAF · la Fedora en el reparto de un fragmento por máquina (D20, issue #27).
+# Se pone ENCIMA de docker-compose.yml (ver docker-compose.mac.yml).
+#
+#   Fedora: fragmento B completo (pg-b1 + pg-b2) + copia de A (pg-a-copia)
+#   Mac:    fragmento A completo (pg-a1 + pg-a2) + copia de B
+#
+# En el db/.env de la Fedora:
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.fedora.yml
+#   SIGAF_IP_MAC / SIGAF_IP_FEDORA   (IPs de Tailscale; no van en el repo)
+#
+# - Certificados: la CA vive solo en la Mac. Los de la Fedora se firman allá
+#   (patroni/certificados_fedora.sh) y llegan a este volumen certs; aquí solo
+#   se revisa que estén y se publica ca.crt.
+# - etcd: el de la Fedora, solo para los contenedores de la Fedora.
+# - pg-a1 y pg-a2 no corren aquí (perfil "otra-maquina"): A vive en la Mac.
+# - pg-b1/pg-b2: SIGAF_MIGRAR_B_DESDE solo se usa UNA vez, al mover B de la Mac
+#   a la Fedora (db/README.md): el clúster nace como copia del B de la Mac y
+#   luego se promueve. Vacía (lo normal), B arranca como clúster normal.
+# - pg-a-copia: standby cluster de A, replica del primario de A por la VPN
+#   (HAProxy de la Mac, 5432) con el slot permanente copia_a.
+# - HAProxy: haproxy.fedora.cfg. Publica el primario y la réplica de B en la
+#   IP de la Fedora en la VPN para la copia, la API y los respaldos de la Mac.
+#   En localhost solo publica B (5434/5435) y el tablero.
+# - Sin MongoDB ni respaldos aquí: corren en la Mac. Las estadísticas de la API
+#   de la Fedora responden 503 (no hay base de análisis).
+# - API: su fragmento local es B y, si A no responde, lee de la copia (haproxy:5436).
+
+# Logs con tope (#84): en la Fedora Docker Engine no rota el json-file por
+# defecto (en la Mac, OrbStack ya usa 20 MB x 5). Mismo tope aquí.
+x-logs: &logs
+  driver: json-file
+  options: { max-size: 20m, max-file: "5" }
+
+services:
+  certificados:
+    logging: *logs
+    command:
+      - |
+        set -e
+        for f in ca.crt etcd.crt pg-b1.crt pg-b2.crt pg-a-copia.crt; do
+          [ -f "/out/certs/$$f" ] || { echo "falta $$f: corre patroni/certificados_fedora.sh en la Mac"; exit 1; }
+        done
+        [ -f /out/certs-api/api.pem ] || { echo "falta api.pem: corre patroni/certificados_fedora.sh en la Mac"; exit 1; }
+        [ ! -f /out/certs/ca.key ] || { echo "ca.key no debe estar en la Fedora"; exit 1; }
+        install -m 644 /out/certs/ca.crt /out/ca-publica/ca.crt
+        echo "certificados de la Fedora en orden"
+
+  pg-a1:
+    profiles: !override [otra-maquina]
+  pg-a2:
+    profiles: !override [otra-maquina]
+
+  pg-b1:
+    logging: *logs
+    environment:
+      SIGAF_SLOT_COPIA: copia_b
+      SIGAF_STANDBY_DE: ${SIGAF_MIGRAR_B_DESDE:-}
+  pg-b2:
+    logging: *logs
+    environment:
+      SIGAF_SLOT_COPIA: copia_b
+      SIGAF_STANDBY_DE: ${SIGAF_MIGRAR_B_DESDE:-}
+
+  pg-a-copia:
+    logging: *logs
+    build: ./patroni
+    image: sigaf-patroni:16
+    restart: unless-stopped
+    hostname: pg-a-copia
+    environment:
+      SIGAF_PASS_SUPER: ${SIGAF_PASS_SUPER:?falta en .env}
+      SIGAF_PASS_REPL: ${SIGAF_PASS_REPL:?falta en .env}
+      NODO: pg-a-copia
+      FRAGMENTO: a-copia
+      SIGAF_STANDBY_DE: "${SIGAF_IP_MAC:?falta en .env}:5432"
+      SIGAF_STANDBY_SLOT: copia_a
+    volumes: [pg-a-copia:/var/lib/postgresql/data, certs:/certs:ro]
+    depends_on:
+      etcd: { condition: service_started }
+      certificados: { condition: service_completed_successfully }
+
+  haproxy:
+    logging: *logs
+    environment:
+      SIGAF_IP_MAC: ${SIGAF_IP_MAC:?falta en .env}
+    # Sin 127.0.0.1:5432/5433: en la Fedora los usa el PostgreSQL del sistema
+    # y A vive en la Mac. En localhost solo B y el tablero.
+    ports: !override
+      - "127.0.0.1:5434:5434"
+      - "127.0.0.1:5435:5435"
+      - "127.0.0.1:7070:7000"
+      - "${SIGAF_IP_FEDORA:?falta en .env}:5434:5434"
+      - "${SIGAF_IP_FEDORA:?falta en .env}:5435:5435"
+    volumes: !override
+      - ./patroni/haproxy.fedora.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+    depends_on: !override [pg-b1, pg-b2, pg-a-copia]
+
+  mongo:
+    profiles: !override [otra-maquina]
+  respaldos:
+    profiles: !override [otra-maquina]
+
+  api:
+    logging: *logs
+    environment:
+      SIGAF_DB_PORT: "5434"
+      SIGAF_FRAGMENTO_LOCAL: B
+      SIGAF_API_ID: fedora
+      SIGAF_DB_COPIAS: "A=haproxy:5436"
+    depends_on: !override
+      certificados: { condition: service_completed_successfully }
+      haproxy: { condition: service_started }
+
+  etcd:
+    logging: *logs
+  https:
+    logging: *logs
+  web:
+    logging: *logs
+
+volumes:
+  pg-a-copia:

@@ -14,7 +14,7 @@ from app.dominio.excepciones import CredencialesInvalidasError
 from app.dominio.personas import Alumno
 from app.main import crear_app
 from app.rutas.servicios import servicio_alumno, servicio_autenticacion
-from app.seguridad import crear_token, persona_desde_token
+from app.seguridad import activo_en, comprobador_de_activo, crear_token, persona_desde_token
 from app.servicios.alumno import ServicioAlumno
 from app.servicios.autenticacion import MENSAJE, ServicioAutenticacion, Sesion
 from tests.fakes import bd_falsa, configuracion, mongo_falso
@@ -108,9 +108,11 @@ def test_flujo_completo_login_y_luego_boleta():
         {"usuario_id": 10, "correo": "alumno@sigaf.test", "hash_contrasena": hash_,
          "activo": True, "rol": "alumno"},
         [{"alumno_id": 7, "centro_academico_id": 2}],
+        {"activo": True},                       # la revisión de usuario_actual (#97)
     )
     app = _app()
     app.dependency_overrides[obtener_bd] = lambda: bd
+    app.dependency_overrides[comprobador_de_activo] = lambda: activo_en(bd)
     alumnos = Mock(spec=ServicioAlumno)
     alumnos.boleta.return_value = []
     app.dependency_overrides[servicio_alumno] = lambda: alumnos

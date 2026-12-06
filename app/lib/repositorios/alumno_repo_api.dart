@@ -42,7 +42,21 @@ class AlumnoRepoApi implements AlumnoRepositorio {
   Future<Map<String, dynamic>> entregar(
     String id,
     Map<String, dynamic> archivo,
-  ) async => Map<String, dynamic>.from(
-    await api.request('POST', '/alumno/tareas/$id/entregas', archivo),
-  );
+  ) async {
+    final bytes = archivo['bytes'];
+    final nombre = archivo['nombre'];
+
+    if (bytes is List<int> && nombre is String) {
+      final resultado = await api.subirArchivo(
+        '/alumno/tareas/$id/entregas/archivo',
+        nombre,
+        bytes,
+      );
+      return Map<String, dynamic>.from(resultado);
+    }
+
+    return Map<String, dynamic>.from(
+      await api.request('POST', '/alumno/tareas/$id/entregas', archivo),
+    );
+  }
 }

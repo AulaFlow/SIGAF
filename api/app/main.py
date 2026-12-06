@@ -6,23 +6,31 @@ Se arranca con la fábrica (lee la configuración del entorno al crear la app):
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
+from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from psycopg_pool import ConnectionPool
 from pymongo import MongoClient
 
 from .config import Configuracion
-from .datos.enrutador import crear_base_distribuida
+from .datos.archivos import AlmacenDeArchivos
+from .datos.disponibilidad import ENCABEZADOS_EXPUESTOS, middleware_disponibilidad
+from .datos.enrutador import crear_base_distribuida, recuperar_cada
 from .datos.mongo import crear_cliente_mongo
 from .datos.postgres import crear_pool
-from .errores_http import registrar_manejadores
+from .errores_http import cuerpo, registrar_manejadores
+from .esquemas.entregas import TAMANO_MAXIMO_BYTES
 from .rutas import ROUTERS
 from .rutas.admin import router as router_admin
 
 TIEMPO_ESPERA_POOL = 10   # segundos para conectar al arrancar
+# Ningún cuerpo puede pasar del archivo máximo (50 MB) + 1 MB del resto del multipart.
+LIMITE_CUERPO_BYTES = TAMANO_MAXIMO_BYTES + 1024 * 1024
 
 
 def crear_app(
@@ -44,16 +52,35 @@ def crear_app(
         app.state.mongo_db = mongo[config.mongo_db]
         abiertos.append(mongo)
         try:
-            # Lee directorio_fragmento y abre un pool por fragmento (issue #6).
-            app.state.bd, nuevos = crear_base_distribuida(config, pool, fabrica_pool, abrir)
+            # Lee directorio_fragmento y abre un pool por fragmento (issue #6) y por
+            # copia (D20). Esos NO esperan: si la otra máquina no responde, la API
+            # arranca igual con su fragmento local y lee lo demás de la copia.
+            app.state.bd, nuevos = crear_base_distribuida(
+                config, pool, fabrica_pool, lambda otro: otro.open(wait=False))
             abiertos.extend(nuevos)
-            yield
+            # 2PC a medias por un corte: se resuelve solo cada minuto (D20).
+            recuperacion = asyncio.create_task(recuperar_cada(app.state.bd))
+            try:
+                yield
+            finally:
+                recuperacion.cancel()
         finally:
             for abierto in abiertos:
                 abierto.close()
 
     app = FastAPI(title="SIGAF API", version="0.1.0", lifespan=lifespan)
     app.state.config = config   # seguridad.py lee de aquí la llave del JWT (#11)
+    app.state.almacen = AlmacenDeArchivos(Path(config.dir_entregas))   # entregas (#29)
+
+    @app.middleware("http")
+    async def limitar_cuerpo(request: Request, siguiente: Callable) -> object:
+        """Rechaza con 413 ANTES de leer el cuerpo si el cliente avisa que es enorme (#29).
+        Si no manda Content-Length, el límite de 50 MB lo aplica el almacén al copiar."""
+        largo = request.headers.get("content-length", "")
+        if largo.isdigit() and int(largo) > LIMITE_CUERPO_BYTES:
+            return JSONResponse(status_code=413,
+                                content=cuerpo("archivo_muy_grande", "El archivo pasa de 50 MB"))
+        return await siguiente(request)
 
     # CORS para el cliente web de Flutter: solo los orígenes listados (nunca "*").
     app.add_middleware(
@@ -62,7 +89,12 @@ def crear_app(
         allow_credentials=False,                # el token va en el encabezado Authorization
         allow_methods=["GET", "POST", "PUT", "PATCH"],
         allow_headers=["Authorization", "Content-Type"],
+        # Para que la app web pueda leer "este dato viene de la copia" (D20).
+        expose_headers=list(ENCABEZADOS_EXPUESTOS),
     )
+    # Lectura o escritura y si se leyó de una copia (D20). Se registra después de
+    # CORS para quedar por dentro: así los encabezados de CORS cubren también los suyos.
+    app.middleware("http")(middleware_disponibilidad)
 
     @app.get("/health")
     def health() -> dict:

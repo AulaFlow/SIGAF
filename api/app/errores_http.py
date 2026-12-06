@@ -29,11 +29,17 @@ from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
+from .datos.disponibilidad import estado_actual
 from .dominio.excepciones import (
+    ArchivoMuyGrandeError,
     CalificacionInvalidaError,
+    ConfirmacionInciertaError,
     CredencialesInvalidasError,
     DatoInvalidoError,
+    DatoNoEnCopiaError,
     EntregaFueraDeTiempoError,
+    FinalValidadaError,
+    FragmentoNoDisponibleError,
     InscripcionDuplicadaError,
     NoEncontradoError,
     PermisoDenegadoError,
@@ -41,6 +47,7 @@ from .dominio.excepciones import (
     ReglaDeNegocioError,
     ServicioNoDisponibleError,
     SigafError,
+    TipoDeArchivoNoPermitidoError,
 )
 
 log = logging.getLogger("sigaf.api")
@@ -67,11 +74,23 @@ TRADUCCIONES: dict[type[SigafError], Traduccion] = {
     NoEncontradoError: Traduccion(status.HTTP_404_NOT_FOUND, "no_encontrado"),
     PermisoDenegadoError: Traduccion(status.HTTP_403_FORBIDDEN, "permiso_denegado"),
     EntregaFueraDeTiempoError: Traduccion(status.HTTP_409_CONFLICT, "entrega_fuera_de_tiempo"),
+    FinalValidadaError: Traduccion(status.HTTP_409_CONFLICT, "final_validada"),
     InscripcionDuplicadaError: Traduccion(status.HTTP_409_CONFLICT, "inscripcion_duplicada"),
     RegistroDuplicadoError: Traduccion(status.HTTP_409_CONFLICT, "registro_duplicado"),
     ReglaDeNegocioError: Traduccion(status.HTTP_409_CONFLICT, "regla_de_negocio"),
     CalificacionInvalidaError: Traduccion(422, "calificacion_invalida"),
+    # Subida de archivos (#29): 413 muy grande y 415 tipo no permitido, como pide HTTP.
+    ArchivoMuyGrandeError: Traduccion(status.HTTP_413_CONTENT_TOO_LARGE, "archivo_muy_grande"),
+    TipoDeArchivoNoPermitidoError: Traduccion(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+                                              "tipo_de_archivo_no_permitido"),
     DatoInvalidoError: Traduccion(422, "dato_invalido"),
+    # D20: el mensaje dice qué fragmento no responde y qué pasó con la petición; es
+    # lo que la app le muestra a la persona (no trae hosts ni SQL).
+    DatoNoEnCopiaError: Traduccion(status.HTTP_503_SERVICE_UNAVAILABLE, "dato_no_en_copia"),
+    ConfirmacionInciertaError: Traduccion(status.HTTP_503_SERVICE_UNAVAILABLE,
+                                          "confirmacion_pendiente"),
+    FragmentoNoDisponibleError: Traduccion(status.HTTP_503_SERVICE_UNAVAILABLE,
+                                           "fragmento_no_disponible"),
     # El mensaje original dice qué base falló (detalle interno): se manda uno fijo.
     ServicioNoDisponibleError: Traduccion(status.HTTP_503_SERVICE_UNAVAILABLE,
                                           "servicio_no_disponible", MENSAJE_NO_DISPONIBLE),
@@ -90,9 +109,19 @@ def cuerpo(error: str, mensaje: str) -> dict[str, str]:
     return {"error": error, "mensaje": mensaje}
 
 
+def segun_la_copia(error: SigafError) -> SigafError:
+    """D20: si esta petición leyó de la copia de un fragmento y "no se encontró", no
+    es 404: el dato podría existir en el fragmento caído y ser más nuevo que la copia."""
+    estado = estado_actual()
+    if isinstance(error, NoEncontradoError) and estado is not None and estado.copias:
+        return DatoNoEnCopiaError(", ".join(sorted(estado.copias)))
+    return error
+
+
 async def manejar_error_de_negocio(request: Request, exc: Exception) -> JSONResponse:
     if not isinstance(exc, SigafError):   # solo se registra para SigafError
         return await manejar_error_inesperado(request, exc)
+    exc = segun_la_copia(exc)
     t = traduccion_de(exc)
     if t.estado >= 500:
         # Al log va el tipo y el texto original (para depurar); al cliente, no.
