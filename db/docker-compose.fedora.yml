@@ -115,6 +115,8 @@ services:
     logging: *logs
   https:
     logging: *logs
+  web:
+    logging: *logs
 
 volumes:
   pg-a-copia:
