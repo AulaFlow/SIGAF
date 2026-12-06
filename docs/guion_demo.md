@@ -40,12 +40,12 @@ al grupo durante la demo. Así funciona igual en la base de cualquier integrante
 | # | Acción en la app | Qué mostrar / decir | Captura |
 |---|---|---|---|
 | 1 | Entrar como `admin@sigaf.test` | Llega a "Administración" con pestañas Alumnos, Profesores, Grupos y Catálogos | 1-inicio-admin |
-| 2 | Catálogos | Carreras, materias y periodos (solo consulta). El centro se ve por su clave (CCB, CCEA…) | 2-catalogos |
+| 2 | Catálogos | Carreras, materias y periodos (solo consulta): p. ej. CCB-2 · Ingeniería en Sistemas Computacionales, M02-10 · Bases de Datos Distribuidas. El centro se ve por su clave (CCB, CCEA…) | 2-catalogos |
 | 3 | Profesores → Nuevo profesor: Laura Demo, `demo.profe@sigaf.test`, número `DEMO-01`, centro **CCB** | El centro decide en qué fragmento queda. Su usuario se escribe en A **y** en B con commit en dos fases | 3-alta-profesor |
-| 4 | Alumnos → Nuevo alumno: Mario Demo, `demo.alumno@sigaf.test`, matrícula `DEMO0001`, carrera **CCB-1**, semestre 3 | La matrícula se guarda seudonimizada y el nombre cifrado | 4-alta-alumno |
+| 4 | Alumnos → Nuevo alumno: Mario Demo, `demo.alumno@sigaf.test`, matrícula `DEMO0001`, carrera **CCB-1** (Licenciatura en Matemáticas Aplicadas), semestre 3 | La matrícula se guarda seudonimizada y el nombre cifrado | 4-alta-alumno |
 | 5 | (Opcional) Repetir el alta con el mismo correo | Mensaje "Ya existe un registro igual" (409); no queda nada a medias | 5-correo-repetido |
 | 6 | Abrir al alumno | Nombre descifrado por la base (solo el admin lo ve). Anotar su **id** (sale en la lista) | 6-ficha-alumno |
-| 7 | Grupos → Nuevo grupo: materia de CCB-1 (p. ej. "Materia 1 de 01"), periodo actual, profesor Laura Demo, clave `DEMO`, cupo 30, horario martes 10:00–12:00 aula D-1 | El grupo va al fragmento de su materia | 7-alta-grupo |
+| 7 | Grupos → Nuevo grupo: materia de CCB-1 (p. ej. "Cálculo Diferencial", M01-01), periodo actual, profesor Laura Demo, clave `DEMO`, cupo 30, horario martes 10:00–12:00 aula D-1 | El grupo va al fragmento de su materia | 7-alta-grupo |
 | 8 | En el grupo → Inscribir alumno con el id del paso 6 | Inscritos 1 de 30 | 8-inscribir |
 | 9 | (Opcional) Editar el grupo y poner cupo 0 o menor que los inscritos | Rechazo: el cupo no puede quedar por debajo de los inscritos (409) | 9-cupo-409 |
 | 10 | Cerrar sesión | | |
@@ -54,7 +54,7 @@ al grupo durante la demo. Así funciona igual en la base de cualquier integrante
 
 | # | Acción en la app | Qué mostrar / decir | Captura |
 |---|---|---|---|
-| 11 | Entrar como `demo.profe@sigaf.test` | "Mis grupos": Materia 1 de 01 · Grupo DEMO · 1 de 30 inscritos | 11-inicio-profe |
+| 11 | Entrar como `demo.profe@sigaf.test` | "Mis grupos": Cálculo Diferencial · Grupo DEMO · 1 de 30 inscritos | 11-inicio-profe |
 | 12 | Abrir el grupo → Alumnos | Mario Demo con sus parciales vacíos | 12-alumnos |
 | 13 | Asistencia → día de **ayer** → marcar **Falta** → Guardar lista | Solo se manda lo que cambió | 13-falta |
 | 14 | Cambiar al día de **hoy** → marcar **Retardo** → Guardar lista | No deja elegir fechas futuras | 14-retardo |
