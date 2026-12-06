@@ -25,8 +25,15 @@
 #   de la Fedora responden 503 (no hay base de análisis).
 # - API: su fragmento local es B y, si A no responde, lee de la copia (haproxy:5436).
 
+# Logs con tope (#84): en la Fedora Docker Engine no rota el json-file por
+# defecto (en la Mac, OrbStack ya usa 20 MB x 5). Mismo tope aquí.
+x-logs: &logs
+  driver: json-file
+  options: { max-size: 20m, max-file: "5" }
+
 services:
   certificados:
+    logging: *logs
     command:
       - |
         set -e
@@ -44,15 +51,18 @@ services:
     profiles: !override [otra-maquina]
 
   pg-b1:
+    logging: *logs
     environment:
       SIGAF_SLOT_COPIA: copia_b
       SIGAF_STANDBY_DE: ${SIGAF_MIGRAR_B_DESDE:-}
   pg-b2:
+    logging: *logs
     environment:
       SIGAF_SLOT_COPIA: copia_b
       SIGAF_STANDBY_DE: ${SIGAF_MIGRAR_B_DESDE:-}
 
   pg-a-copia:
+    logging: *logs
     build: ./patroni
     image: sigaf-patroni:16
     restart: unless-stopped
@@ -70,6 +80,7 @@ services:
       certificados: { condition: service_completed_successfully }
 
   haproxy:
+    logging: *logs
     environment:
       SIGAF_IP_MAC: ${SIGAF_IP_MAC:?falta en .env}
     # Sin 127.0.0.1:5432/5433: en la Fedora los usa el PostgreSQL del sistema
@@ -90,6 +101,7 @@ services:
     profiles: !override [otra-maquina]
 
   api:
+    logging: *logs
     environment:
       SIGAF_DB_PORT: "5434"
       SIGAF_FRAGMENTO_LOCAL: B
@@ -98,6 +110,11 @@ services:
     depends_on: !override
       certificados: { condition: service_completed_successfully }
       haproxy: { condition: service_started }
+
+  etcd:
+    logging: *logs
+  https:
+    logging: *logs
 
 volumes:
   pg-a-copia:
