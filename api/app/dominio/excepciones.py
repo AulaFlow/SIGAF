@@ -35,6 +35,10 @@ class InscripcionDuplicadaError(RegistroDuplicadoError):
     """El alumno ya está inscrito en esa materia en el periodo."""
 
 
+class FinalValidadaError(ReglaDeNegocioError):
+    """Se intentó corregir una calificación final que el profesor ya validó."""
+
+
 class EntregaFueraDeTiempoError(ReglaDeNegocioError):
     """La entrega llegó después de fecha_limite + margen_tardia (SQLSTATE SG001)."""
 
@@ -46,6 +50,14 @@ class DatoInvalidoError(SigafError, ValueError):
 
 class CalificacionInvalidaError(DatoInvalidoError):
     """La calificación está fuera de 0 a 10 o no es válida."""
+
+
+class ArchivoMuyGrandeError(SigafError):
+    """El archivo de una entrega pasa del máximo (50 MB, igual que el CHECK de entrega)."""
+
+
+class TipoDeArchivoNoPermitidoError(SigafError):
+    """El contenido del archivo no es JPEG, PNG ni PDF (se revisan sus primeros bytes)."""
 
 
 class ServicioNoDisponibleError(SigafError):

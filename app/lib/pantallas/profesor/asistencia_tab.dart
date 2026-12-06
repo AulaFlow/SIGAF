@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../repositorios/profesor_repositorio.dart';
 import '../../widgets/estado.dart';
+import '../../widgets/aviso_copia.dart';
 import '../examenes/comun_examenes.dart';
 import 'comun_profe.dart';
 
@@ -56,7 +57,7 @@ class _AsistenciaTabState extends State<AsistenciaTab>
     } catch (e) {
       if (!mounted || consulta != _consulta) return;
       setState(() {
-        error = '$e';
+        error = textoDeError(e);
         cargando = false;
       });
     }
@@ -125,7 +126,7 @@ class _AsistenciaTabState extends State<AsistenciaTab>
       await cargar();
     } catch (e) {
       // Lo marcado se queda: se puede reintentar.
-      if (mounted) avisar(context, '$e', error: true);
+      if (mounted) avisar(context, textoDeError(e), error: true);
     } finally {
       if (mounted) setState(() => guardando = false);
     }

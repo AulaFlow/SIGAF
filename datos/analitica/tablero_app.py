@@ -5,19 +5,29 @@
     streamlit run tablero_app.py
 
 Solo LEE MongoDB (la copia analítica); no se conecta a PostgreSQL.
+Las gráficas son las mismas de ``analitica/graficas.py`` (matplotlib), así el
+tablero y los PNG de ``python -m analitica graficas`` se ven igual.
 """
 
 from __future__ import annotations
 
-import altair as alt
+import matplotlib.pyplot as plt
 import pandas as pd
 import streamlit as st
 from pymongo.errors import PyMongoError
 
 from analitica import tablero
+from analitica.graficas import (
+    AsistenciaPorMateria,
+    DispersionRiesgo,
+    DistribucionCalificaciones,
+    EntregasPorCentro,
+    Grafica,
+    SemaforoPorCentro,
+    SinDatosError,
+)
+from analitica.riesgo import AMARILLO, ROJO, VERDE
 
-AZUL, NARANJA = "#2a78d6", "#eb6834"     # misma paleta validada que graficas.py
-GRIS = "#52514e"
 TIPOS = {"Todas": None, "Parcial 1": "parcial1", "Parcial 2": "parcial2", "Parcial 3": "parcial3", "Final": "final"}
 
 st.set_page_config(page_title="SIGAF · Tablero", layout="wide")
@@ -34,6 +44,25 @@ def _datos(periodo: str | None, tipo: str | None) -> tuple[pd.DataFrame, pd.Data
     return (tablero.asistencia_por_materia(repo, periodo),
             tablero.entregas_por_centro(repo, periodo),
             tablero.distribucion_calificaciones(repo, periodo, tipo))
+
+
+@st.cache_data(ttl=300, show_spinner="Consultando alumnos en riesgo…")
+def _riesgo(periodo: str | None, centro: str | None) -> pd.DataFrame:
+    return tablero.alumnos_en_riesgo(_repo(), periodo, centro)
+
+
+def mostrar(grafica: Grafica) -> None:
+    """Dibuja una gráfica de graficas.py con st.pyplot y cierra la figura (si no, matplotlib
+    la guarda en memoria en cada recarga del tablero)."""
+    try:
+        fig = grafica.generar()
+    except SinDatosError:
+        st.info("Sin datos para esta gráfica con el filtro elegido.")
+        return
+    try:
+        st.pyplot(fig)
+    finally:
+        plt.close(fig)
 
 
 st.title("SIGAF · Tablero académico")
@@ -68,17 +97,9 @@ if asistencia.empty:
     st.info("Sin registros de asistencia para este filtro.")
 else:
     cuantas = st.slider("Materias con menor asistencia", 5, max(5, len(asistencia)), min(15, len(asistencia)))
-    vista = asistencia.head(cuantas).assign(etiqueta=lambda d: d["materia_clave"] + " · " + d["materia"])
-    barras = alt.Chart(vista).mark_bar(color=AZUL, cornerRadiusEnd=4, height=14).encode(
-        x=alt.X("pct_asistencia:Q", title="% de asistencia", scale=alt.Scale(domain=[0, 100])),
-        y=alt.Y("etiqueta:N", sort=None, title=None),
-        tooltip=[alt.Tooltip("materia:N", title="Materia"), alt.Tooltip("pct_asistencia:Q", format=".1f", title="%"),
-                 alt.Tooltip("grupos:Q", title="Grupos"), alt.Tooltip("alumnos:Q", title="Alumnos")],
-    )
-    etiquetas = barras.mark_text(align="left", dx=4, color=GRIS).encode(text=alt.Text("pct_asistencia:Q", format=".1f"))
-    st.altair_chart((barras + etiquetas).properties(height=max(200, 24 * len(vista))), use_container_width=True)
+    mostrar(AsistenciaPorMateria(_repo(), periodo, cuantas=cuantas))
     with st.expander("Ver tabla"):
-        st.dataframe(asistencia, hide_index=True, use_container_width=True)
+        st.dataframe(asistencia, hide_index=True, width="stretch")
 
 # --- Entregas tarde ----------------------------------------------------------------
 st.subheader("Entregas tardías por centro académico")
@@ -86,32 +107,55 @@ st.caption("La colección actividad_alumno guarda entregas por alumno y centro, 
 if entregas.empty:
     st.info("Sin entregas para este filtro.")
 else:
-    largo = entregas.melt(id_vars="centro", value_vars=["a_tiempo", "tardias"], var_name="tipo", value_name="entregas")
-    largo["tipo"] = largo["tipo"].map({"a_tiempo": "A tiempo", "tardias": "Tardías"})
-    apiladas = alt.Chart(largo).mark_bar(width=40, stroke="white", strokeWidth=2).encode(
-        x=alt.X("centro:N", title="Centro"),
-        y=alt.Y("entregas:Q", stack="normalize", title="% de las entregas", axis=alt.Axis(format="%")),
-        color=alt.Color("tipo:N", title=None, scale=alt.Scale(domain=["A tiempo", "Tardías"], range=[AZUL, NARANJA]),
-                        legend=alt.Legend(orient="top")),
-        order=alt.Order("tipo:N"),
-        tooltip=["centro:N", "tipo:N", alt.Tooltip("entregas:Q", format=",")],
-    )
-    st.altair_chart(apiladas.properties(height=320), use_container_width=True)
+    mostrar(EntregasPorCentro(_repo(), periodo))
     with st.expander("Ver tabla"):
-        st.dataframe(entregas, hide_index=True, use_container_width=True)
+        st.dataframe(entregas, hide_index=True, width="stretch")
 
 # --- Distribución de calificaciones -------------------------------------------------
 st.subheader("Distribución de calificaciones")
 if kpi["calificaciones"] == 0:
     st.info("Sin calificaciones para este filtro.")
 else:
-    histo = alt.Chart(distribucion).mark_bar(color=AZUL, cornerRadiusEnd=4, binSpacing=2).encode(
-        x=alt.X("desde:Q", bin=alt.Bin(step=0.5, extent=[0, 10]), title="Calificación"),
-        y=alt.Y("calificaciones:Q", title="Calificaciones"),
-        tooltip=[alt.Tooltip("rango:N", title="Rango"), alt.Tooltip("calificaciones:Q", format=",")],
-    )
-    regla = alt.Chart(pd.DataFrame({"x": [tablero.APROBATORIA]})).mark_rule(color=GRIS, strokeDash=[4, 4]).encode(x="x:Q")
-    st.altair_chart((histo + regla).properties(height=320), use_container_width=True)
-    st.caption(f"Línea punteada: aprobatoria 6.0 · {kpi['pct_reprobadas']:.1f} % por debajo.")
+    mostrar(DistribucionCalificaciones(_repo(), periodo, tipo=TIPOS[tipo_txt]))
     with st.expander("Ver tabla"):
-        st.dataframe(distribucion[["rango", "calificaciones"]], hide_index=True, use_container_width=True)
+        st.dataframe(distribucion[["rango", "calificaciones"]], hide_index=True, width="stretch")
+
+# --- Alumnos en riesgo --------------------------------------------------------------
+st.subheader("Alumnos en riesgo")
+st.caption("Semáforo de `python -m analitica riesgo` (colección riesgo_alumno). Solo `alumno_id`: "
+           "para saber quién es, hay que consultarlo en SIGAF con permisos de profesor o administrador.")
+riesgo_todos = _riesgo(periodo, None)
+if riesgo_todos.empty:
+    st.info("No hay datos de riesgo para este periodo. Corre `python -m analitica riesgo`.")
+else:
+    filtro_centro, _ = st.columns([1, 3])
+    centro_txt = filtro_centro.selectbox("Centro", ["Todos", *tablero.centros_en_riesgo(_repo(), periodo)])
+    centro = None if centro_txt == "Todos" else centro_txt
+    riesgo = riesgo_todos if centro is None else _riesgo(periodo, centro)
+
+    conteo = riesgo["semaforo"].value_counts()
+    r1, r2, r3 = st.columns(3)
+    r1.metric("🔴 Rojo", f"{int(conteo.get(ROJO, 0)):,}")
+    r2.metric("🟡 Amarillo", f"{int(conteo.get(AMARILLO, 0)):,}")
+    r3.metric("🟢 Verde", f"{int(conteo.get(VERDE, 0)):,}")
+
+    g1, g2 = st.columns(2)
+    with g1:
+        mostrar(SemaforoPorCentro(_repo(), periodo))
+    with g2:
+        mostrar(DispersionRiesgo(_repo(), periodo))
+    st.caption("Las dos gráficas muestran todos los centros del periodo; el filtro de centro aplica a la tabla.")
+
+    st.dataframe(
+        riesgo, hide_index=True, width="stretch",
+        column_config={
+            "promedio": st.column_config.NumberColumn("Promedio", format="%.2f"),
+            "pct_incumplidas": st.column_config.NumberColumn("% incumplidas", format="%.1f %%"),
+            "semaforo": st.column_config.TextColumn("Semáforo"),
+            "motivos": st.column_config.TextColumn("Motivos", width="large"),
+        },
+    )
+    st.download_button(
+        "Descargar CSV", data=tablero.csv_de_riesgo(riesgo), mime="text/csv",
+        file_name=f"riesgo_{periodo or 'todos'}_{centro or 'todos'}.csv",
+    )

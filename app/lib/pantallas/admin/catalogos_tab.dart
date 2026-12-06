@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../repositorios/admin_repositorio.dart';
+import '../../widgets/aviso_copia.dart';
 import '../../widgets/estado.dart';
 import '../examenes/comun_examenes.dart';
 import 'comun_admin.dart';
@@ -49,7 +50,10 @@ class _CatalogosTabState extends State<CatalogosTab> {
         return const Center(child: CircularProgressIndicator());
       }
       if (snap.hasError) {
-        return MensajeError(texto: '${snap.error}', reintentar: recargar);
+        return MensajeError(
+          texto: textoDeError(snap.error),
+          reintentar: recargar,
+        );
       }
       final [carreras, materias, periodos] = snap.data!;
       final centros = centrosDeCarreras(carreras);
