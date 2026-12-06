@@ -1,7 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../repositorios/admin_repositorio.dart';
+import '../../servicios/api_cliente.dart';
 import '../../servicios/sesion.dart';
+import '../../widgets/aviso_copia.dart';
 import '../examenes/comun_examenes.dart';
 import 'alumnos_admin_tab.dart';
 import 'catalogos_tab.dart';
@@ -18,8 +21,26 @@ class InicioAdminPantalla extends StatefulWidget {
 
 class _InicioAdminState extends State<InicioAdminPantalla> {
   int seccion = 0;
+  late Future<ApiError?> acceso;
 
   static const titulos = ['Alumnos', 'Profesores', 'Grupos', 'Catálogos'];
+
+  @override
+  void initState() {
+    super.initState();
+    acceso = revisarAcceso();
+  }
+
+  /// Por Funnel (#90) el HAProxy niega /api/admin: se revisa antes de abrir las
+  /// pestañas para no mostrar formularios vacíos. Otro error lo muestra cada pestaña.
+  Future<ApiError?> revisarAcceso() async {
+    try {
+      await context.read<AdminRepositorio>().carreras();
+      return null;
+    } on ApiError catch (e) {
+      return e.codigo == codigoAdminSoloTailnet ? e : null;
+    }
+  }
 
   Future<void> salir() async {
     final ok = await confirmar(
@@ -34,28 +55,76 @@ class _InicioAdminState extends State<InicioAdminPantalla> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => FutureBuilder<ApiError?>(
+    future: acceso,
+    builder: (context, snap) {
+      if (snap.connectionState != ConnectionState.done) {
+        return const Scaffold(
+          backgroundColor: fondo,
+          body: Center(child: CircularProgressIndicator()),
+        );
+      }
+      final bloqueo = snap.data;
+      return bloqueo == null ? principal() : bloqueado(bloqueo);
+    },
+  );
+
+  AppBar barra(String titulo) => AppBar(
+    title: Text(titulo),
+    backgroundColor: Colors.white,
+    surfaceTintColor: Colors.white,
+    actions: [
+      IconButton(
+        tooltip: 'Cerrar sesión',
+        onPressed: salir,
+        icon: const Icon(Icons.logout_rounded),
+      ),
+    ],
+  );
+
+  Widget bloqueado(ApiError e) => Scaffold(
     backgroundColor: fondo,
-    appBar: AppBar(
-      title: Text('Administración · ${titulos[seccion]}'),
-      backgroundColor: Colors.white,
-      surfaceTintColor: Colors.white,
-      actions: [
-        IconButton(
-          tooltip: 'Cerrar sesión',
-          onPressed: salir,
-          icon: const Icon(Icons.logout_rounded),
+    appBar: barra('Administración'),
+    body: Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.lock_outline_rounded, size: 48),
+            const SizedBox(height: 16),
+            Text(
+              e.mensaje,
+              key: const Key('admin-bloqueado'),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 16),
+            FilledButton.icon(
+              onPressed: () => setState(() {
+                acceso = revisarAcceso();
+              }),
+              icon: const Icon(Icons.refresh_rounded),
+              label: const Text('Reintentar'),
+            ),
+          ],
         ),
-      ],
+      ),
     ),
-    body: IndexedStack(
-      index: seccion,
-      children: const [
-        AlumnosAdminTab(),
-        ProfesoresAdminTab(),
-        GruposAdminTab(),
-        CatalogosTab(),
-      ],
+  );
+
+  Widget principal() => Scaffold(
+    backgroundColor: fondo,
+    appBar: barra('Administración · ${titulos[seccion]}'),
+    body: ConAvisoCopia(
+      child: IndexedStack(
+        index: seccion,
+        children: const [
+          AlumnosAdminTab(),
+          ProfesoresAdminTab(),
+          GruposAdminTab(),
+          CatalogosTab(),
+        ],
+      ),
     ),
     bottomNavigationBar: NavigationBar(
       selectedIndex: seccion,

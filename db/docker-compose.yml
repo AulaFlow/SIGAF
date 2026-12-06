@@ -211,6 +211,8 @@ services:
       - "127.0.0.1:8000:8000"
     volumes:
       - ca-publica:/ca:ro
+      # Archivos de las entregas (#29). Fuera de PostgreSQL: la base guarda solo la ruta.
+      - entregas:/datos/entregas
     depends_on:
       certificados: { condition: service_completed_successfully }
       haproxy: { condition: service_started }
@@ -225,6 +227,8 @@ services:
     restart: unless-stopped
     ports:
       - "8443:8443"
+      # Despliegue con Tailscale Funnel (#90): solo tailscaled de esta máquina.
+      - "127.0.0.1:8444:8444"
     volumes:
       - ../infra/https/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
       - certs-api:/certs-api:ro
@@ -234,6 +238,16 @@ services:
     depends_on:
       certificados: { condition: service_completed_successfully }
       api: { condition: service_started }
+
+  # App web de Flutter para el despliegue (#90): solo con "--profile web". Sin
+  # puertos: la sirve el HAProxy de "https" por el 8444. SIGAF_WEB_DIR = carpeta
+  # del "flutter build web".
+  web:
+    image: nginx:1.30-alpine
+    restart: unless-stopped
+    profiles: [web]
+    volumes:
+      - ${SIGAF_WEB_DIR:-../app/build/web}:/usr/share/nginx/html:ro
 
 # pg_hba acepta replicación y respaldos solo desde esta red (192.168.77.0/24,
 # issue #43, D19). La copia de la otra máquina (D20) también entra por esta
@@ -261,3 +275,4 @@ volumes:
   pg-b2:
   mongo:
   respaldos:
+  entregas:
