@@ -5,6 +5,7 @@ import '../../repositorios/profesor_repositorio.dart';
 import '../../servicios/api_cliente.dart';
 import '../../widgets/aviso_copia.dart';
 import '../examenes/comun_examenes.dart';
+import '../examenes/fechas.dart';
 
 /// Crear una tarea: título, descripción, fecha límite y margen de entrega
 /// tardía (48 h por defecto, personalizable; 0 si se desactiva).
@@ -62,10 +63,7 @@ class _NuevaTareaState extends State<NuevaTareaPantalla> {
       lastDate: hoy.add(const Duration(days: 365)),
     );
     if (dia == null || !mounted) return;
-    final hora = await showTimePicker(
-      context: context,
-      initialTime: TimeOfDay.fromDateTime(limite),
-    );
+    final hora = await elegirHora24(context, TimeOfDay.fromDateTime(limite));
     if (!mounted) return;
     final h = hora ?? TimeOfDay.fromDateTime(limite);
     setState(() {
@@ -78,6 +76,11 @@ class _NuevaTareaState extends State<NuevaTareaPantalla> {
 
   Future<void> guardar() async {
     if (guardando || !form.currentState!.validate()) return;
+    final vencida = validarLimite(limite, DateTime.now());
+    if (vencida != null) {
+      avisar(context, vencida, error: true);
+      return;
+    }
     setState(() {
       guardando = true;
       erroresServidor = {};
@@ -89,7 +92,7 @@ class _NuevaTareaState extends State<NuevaTareaPantalla> {
         if (descripcion.text.trim().isNotEmpty)
           'descripcion': descripcion.text.trim(),
         // Con zona (UTC): la API exige fecha con zona para no adivinarla.
-        'fecha_limite': limite.toUtc().toIso8601String(),
+        'fecha_limite': fechaParaApi(limite),
         'margen_tardia_horas': horas,
       });
       if (mounted) Navigator.pop(context, true);
