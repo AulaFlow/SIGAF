@@ -13,7 +13,7 @@ distribuida. Todos los datos son **sintéticos** (~150 mil registros generados).
 | Alex (Álvaro Alexis Acosta) | Ingeniería de Datos I y Python | Docker de la base distribuida, Patroni y failover, `pg_rewind`, enrutador de la API, rutas HTTP, CRUD del administrador, API en Docker, subida de archivos, MongoDB y gráficas, monitoreo y respaldos, prueba de partición de red, registro de decisiones, pantallas de profesor y administrador, guion de la demo, hardening de los servidores Linux y detección de intrusos (IDS) |
 | Ricardo Figueroa | Ingeniería de Datos I y Python | Esquema SQL, triggers y funciones, generador de datos, reparto A/B, roles y TLS entre nodos, limpieza con pandas, exámenes y mensajería, D20 (un fragmento por máquina), commit en dos fases |
 | Kevin Saldivar | Programación de Dispositivos Móviles | App Flutter (login, panel, boleta, cámara, SQLite local), pruebas de widgets, releases APK / escritorio / web |
-| Salvador Olivares | Seguridad en Sistemas de Cómputo I | Login con JWT y bcrypt, bitácora de accesos, análisis de riesgos, escaneos nmap/ZAP |
+| Salvador Olivares | Seguridad en Sistemas de Cómputo I | Login con JWT y bcrypt, bitácora de accesos, análisis de riesgos, escaneos nmap/ZAP, encabezados de seguridad en HAProxy, marco legal (LFPDPPP) |
 
 El detalle de quién hizo cada cambio está en los PRs, en `git log` y en la
 [bitácora de IA](docs/bitacora_ia.md).
@@ -58,7 +58,7 @@ docker compose exec pg-b1 patronictl list      # fragmento B: igual
 curl http://localhost:8000/health              # {"status":"ok"}
 ```
 
-- Documentación interactiva de la API: <http://localhost:8000/docs>.
+- Documentación interactiva de la API: <http://localhost:8000/docs> (solo en la misma PC: por HTTPS y por Funnel `/docs`, `/redoc` y `/openapi.json` responden 404; el contrato está en [api/openapi.json](api/openapi.json)).
 - Desde otra PC, el emulador o un celular se entra solo por HTTPS en el 8443: [docs/https_api.md](docs/https_api.md).
 - Cargar los datos sintéticos: [datos/reparto](datos/reparto/README.md).
 - Las dos máquinas de D20 (Mac y Fedora) usan las capas `docker-compose.mac.yml` y
@@ -83,6 +83,25 @@ Cuentas de prueba (solo en bases de desarrollo): ver
 
 Paso a paso de la demostración (administrador, profesor, alumno y caída de un fragmento):
 [docs/guion_demo.md](docs/guion_demo.md).
+
+## Documentación
+
+| Documento | Contenido |
+|---|---|
+| [`docs/decisiones.md`](docs/decisiones.md) | Registro de decisiones D1–D20 con alternativas y justificación |
+| [`docs/https_api.md`](docs/https_api.md) | HTTPS de la API, certificados y configuración de la app |
+| [`docs/monitoreo_respaldos.md`](docs/monitoreo_respaldos.md) | Monitoreo, respaldos firmados y prueba de recuperación |
+| [`docs/prueba_caida.md`](docs/prueba_caida.md) | Prueba de caída y failover |
+| [`docs/seguridad/analisis_riesgos.md`](docs/seguridad/analisis_riesgos.md) | Análisis de riesgos (C-I-A) |
+| [`docs/seguridad/escaneo_vulnerabilidades.md`](docs/seguridad/escaneo_vulnerabilidades.md) | Escaneo con OWASP ZAP y nmap |
+| [`docs/seguridad/marco_legal.md`](docs/seguridad/marco_legal.md) | LFPDPPP 2025, aviso de privacidad y derechos ARCO |
+| [`docs/seguridad/hardening/hardening.md`](docs/seguridad/hardening/hardening.md) | Hardening del nodo B (Fedora) |
+| [`docs/seguridad/hardening/ids_fail2ban.md`](docs/seguridad/hardening/ids_fail2ban.md) | IDS del nodo B con fail2ban |
+| [`docs/guion_demo.md`](docs/guion_demo.md) | Guion de la demostración |
+| [`docs/bitacora_ia.md`](docs/bitacora_ia.md) | Bitácora de uso de IA |
+| [`db/README.md`](db/README.md) | Orden de carga del SQL, cuentas de prueba, operación por VPN, 2PC |
+| [`api/README.md`](api/README.md) | Estructura de la API, variables de entorno y pruebas |
+| [`api/openapi.json`](api/openapi.json) | Contrato de la API |
 
 ## Uso de IA
 
