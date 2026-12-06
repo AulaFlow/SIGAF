@@ -319,6 +319,19 @@ def test_inscribirme_rechazado_por_regla_es_409(e, mensaje):
     assert r.json() == {"error": "regla_de_negocio", "mensaje": mensaje}
 
 
+# db/18: mensajes de choque de horario (tal cual los da la base)
+MSG_ALUMNO = ("El horario del grupo choca con el grupo G1 de ISC-701 del alumno "
+              "(lunes de 09:00 a 11:00)")
+
+
+def test_inscribirme_con_choque_de_horario_es_409(e):
+    # db/18: el trigger de inscripcion rechaza y la API responde 409 con el mensaje.
+    e.inscripciones.inscribir.side_effect = ReglaDeNegocioError(MSG_ALUMNO)
+    r = e.como(ALUMNO).post("/alumno/inscripciones", json={"grupo_id": 4})
+    assert r.status_code == 409
+    assert r.json() == {"error": "regla_de_negocio", "mensaje": MSG_ALUMNO}
+
+
 def test_inscribirme_no_deja_colar_otro_alumno(e):
     r = e.como(ALUMNO).post("/alumno/inscripciones", json={"grupo_id": 4, "alumno_id": 8})
     assert r.status_code == 422
