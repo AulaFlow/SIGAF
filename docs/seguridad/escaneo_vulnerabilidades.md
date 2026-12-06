@@ -207,6 +207,20 @@ que pasarle un JWT de una cuenta de prueba (`-z "-config replacer..."`). **Decis
 queda fuera del alcance y se documenta como límite: las reglas activas mandan escrituras a la
 base de la demo, y además hace falta un JWT.
 
+### Límite: el 8444 de Funnel no se escaneó
+
+Los dos escaneos son del 3 dic, contra el 8443. El 5 dic en la noche entró el #90, que publica en Internet
+el HAProxy del 8444 con Tailscale Funnel. Ese frontend repite los encabezados de seguridad del
+8443 en las respuestas de la API y cierra `/docs`, `/redoc` y `/openapi.json`, pero la CSP
+estricta y COEP no se ponen en la app web (romperían Flutter), así que ZAP sí marcaría ahí la
+falta de CSP. Queda pendiente un baseline contra la URL pública:
+
+```powershell
+docker run --rm -v "${PWD}:/zap/wrk:rw" -t ghcr.io/zaproxy/zaproxy:stable `
+  zap-baseline.py -t https://<URL de Funnel>/api/health `
+  -J docs/seguridad/evidencias/zap/zap_funnel.json -r docs/seguridad/evidencias/zap/zap_funnel.html
+```
+
 ## 7. Escaneo de puertos (nmap, #43 y D19)
 
 ZAP solo revisa la API por HTTP. Para ver **qué puertos del sistema quedan alcanzables desde
