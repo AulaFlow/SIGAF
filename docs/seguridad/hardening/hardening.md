@@ -29,7 +29,7 @@ privileged, capacidades) y el estado de fail2ban. Tapa las IPs, porque el repo e
 
 ```
 sudo bash foto_estado.sh antes   | tee antes.txt     # 5 dic 2026, 22:5x
-sudo bash foto_estado.sh despues | tee despues.txt   # después de C
+sudo bash foto_estado.sh despues | tee despues.txt   # 6 dic 2026, 15:24, después de C
 ```
 
 ## 3. Antes (5 dic 2026)
@@ -53,7 +53,13 @@ sudo install -D -m 644 10-sigaf-sin-llmnr.conf /etc/systemd/resolved.conf.d/
 sudo systemctl reload systemd-resolved   # reload y no restart: Tailscale usa resolved para MagicDNS
 ```
 Resultado: ya no escucha nada en 631, 5353 ni 5355, y `tailscale status` sigue conectado.
-Se dejaron como estaban: passim (0.0.0.0:27500), porque Ricardo pidió no tocarlo todavía, y bluetooth, que queda pendiente de su respuesta.
+Después, con el OK de Ricardo (6 dic), también se apagaron passim y bluetooth:
+```
+sudo systemctl disable --now passim bluetooth
+```
+passim es el servicio de fwupd para compartir firmware en la LAN y escuchaba en 0.0.0.0:27500; bluetooth no se usa en la Fedora.
+passim no tiene enlaces de arranque propios (lo despierta fwupd), así que se revisó después del reinicio: sigue `inactive` y ya no hay nada en 27500.
+Si regresara, el siguiente paso sería `systemctl mask passim`.
 
 ### A. SSH
 Drop-in `/etc/ssh/sshd_config.d/10-sigaf-hardening.conf` (archivo en `docs/seguridad/hardening/`).
@@ -76,18 +82,58 @@ alexis@<IP-fedora>: Permission denied (publickey,gssapi-keyex,gssapi-with-mic).
 Antes del cambio, ese mismo intento sin llave terminaba pidiendo `password:`. Ahora la contraseña ya no aparece entre los métodos que ofrece el servidor.
 
 ### C. Actualizaciones de seguridad
-⏳ Pendiente (con aviso a Ricardo, porque incluye kernel y requiere reinicio):
-`dnf updateinfo list --security` y luego
-`sudo dnf upgrade --security --exclude='docker*' --exclude='containerd*' --exclude='tailscale*'`.
-Docker y Tailscale se excluyen porque el despliegue depende de esas versiones. Al volver:
-`patronictl list`, revisar que las copias sigan en streaming, `prueba_caida b` y la prueba de partición.
+Con aviso a Ricardo, porque incluye kernel y requiere reinicio:
+```
+sudo dnf upgrade --security --exclude='docker*,containerd*,tailscale*' 2>&1 | tee ~/updates_c.txt
+```
+Docker, containerd y Tailscale se excluyen porque el despliegue depende de esas versiones.
+Resultado: 327 paquetes actualizados y 14 instalados (1 GiB), entre ellos el kernel 7.3.7. Al final salieron dos avisos
+`libselinux ... Regex version mismatch` (el archivo compilado de contextos es de una versión anterior de la librería de regex). Solo son avisos y
+SELinux sigue en `Enforcing`.
 
-## 5. Después
-⏳ Se llena con `foto_estado.sh despues` cuando termine C.
+Antes del reinicio se revisó que todo arranca solo: `sshd -t` sin errores y `systemctl is-enabled docker tailscaled fail2ban firewalld` → 4 veces `enabled`.
+El reinicio no se pudo lanzar desde la cuenta `alexis`. La sesión gráfica de Ricardo lo bloqueaba (inhibitor de GNOME), y polkit no deja que ni root se salte
+ese bloqueo. No se agregó una regla de polkit para permitirlo, porque eso sería aflojar la seguridad. Ricardo reinició desde su escritorio.
+
+Revisión al volver:
+
+| Revisión | Resultado |
+|---|---|
+| `uname -r` | `7.3.7-200.fc44.x86_64` (antes `6.19.10-300.fc44`) |
+| `tailscale status` | `sigaf-mac` activo, conexión directa |
+| `docker ps` | los 7 contenedores `Up` y la API `healthy` |
+| `fail2ban-client status sshd` | jail `sshd` activa |
+| `getenforce` | `Enforcing` |
+| `patronictl list` (B) | pg-b1 `Leader` y pg-b2 `Sync Standby` `streaming`, lag 0 |
+| `patronictl list` (copia de A) | pg-a-copia `Standby Leader` `streaming` |
+
+**Prueba de caída de B** (`bash patroni/prueba_caida.sh b`, desde la carpeta `db` de Ricardo):
+failover en **21 s** (pg-b2 pasó a líder) y **cero pérdida**: la calificación de prueba siguió ahí.
+En el punto 5 la escritura sin réplica se quedó esperando, como pide el modo estricto (CP). Se confirmó cuando
+regresó la réplica (fila 303, "sin réplica"). El script se colgó en ese punto: `timeout 8` no terminó el
+`docker compose exec` y tampoco respondió a Ctrl+C. Por eso el punto 6 se hizo a mano desde otra sesión
+(`docker compose start pg-b1`). pg-b1 regresó como `Sync Standby` `streaming` con lag 0. El script no se cambió antes de
+la defensa: el arreglo posible es `timeout -k 2 8`, que manda SIGKILL si el proceso ignora la señal normal.
+La prueba de partición la corre Ricardo desde su Mac en el redespliegue.
+
+## 5. Después (6 dic 2026, después de C)
+
+| Área | Antes | Después |
+|---|---|---|
+| SSH (`sshd -T`) | `passwordauthentication yes`, `permitrootlogin prohibit-password`, `x11forwarding yes`, `maxauthtries 6`, `logingracetime 120`, `clientaliveinterval 0`, sin `allowusers` | `passwordauthentication no`, `permitrootlogin no`, `x11forwarding no`, `maxauthtries 3`, `logingracetime 30`, `clientaliveinterval 300` / `clientalivecountmax 2`, `allowusers ricardofigflo alexis` |
+| IDS | fail2ban no instalado | `fail2ban-server` activo, jail `sshd` (ver `ids_fail2ban.md`) |
+| Servicios corriendo | incluían avahi-daemon, bluetooth, cups, passim y postgresql | ya no están; se agregó fail2ban |
+| Habilitados al arranque | avahi, bluetooth, postgresql, iscsi-onboot, iscsi-starter, qemu-guest-agent, vboxservice, vgauthd, vmtoolsd | quitados; se agregó fail2ban |
+| Puertos fuera de Docker | 5353 (avahi), 5355 (LLMNR), 631 (cups, local), 5432 (PostgreSQL del sistema, local), **0.0.0.0:27500 (passim)** | solo quedan sshd 22 (firewalld solo lo deja entrar por `tailscale0`), DNS local de resolved, chrony local y tailscaled 41641 |
+| Actualizaciones de seguridad | ~320 paquetes pendientes (openssh, openssl, sudo, pam, kernel) | `No security updates needed` |
+| Kernel | 6.19.10 | 7.3.7 |
+| Sin cambio (a propósito) | — | contenedores como root, puertos de Docker, zonas de firewalld, SELinux `Enforcing`, root bloqueado, `docker` solo con ricardofigflo |
+
+Los puertos publicados por Docker (8000, 5434-5435, 7070, 8443, 8444) quedaron igual: son de Ricardo y ya estaban limitados a 127.0.0.1, a Tailscale o a la LAN para la API HTTPS (D19).
 
 ## 6. Riesgos que quedan
 - **Contenedores como root:** se documenta y no se cambia. Los compose son de Ricardo (#84/#90), y cambiar el usuario de PostgreSQL/etcd puede romper los permisos de los volúmenes. Mitigación actual: SELinux enforcing, ningún contenedor privilegiado, puertos publicados solo en 127.0.0.1/Tailscale.
 - **firewalld no filtra los puertos de Docker.** Por eso los puertos se publican solo en 127.0.0.1 o en la IP de Tailscale (decisión de Ricardo, D19).
 - **FedoraWorkstation abre 1025-65535 en la LAN:** es lo que trae Fedora por defecto y no se tocó (regla de firewalld). Riesgo documentado en D19.
-- **passim (27500):** Ricardo lo está revisando.
-- **Sin actualizaciones automáticas:** queda como propuesta `dnf-automatic` solo de seguridad, con las mismas exclusiones.
+- **Sin actualizaciones automáticas:** queda como propuesta `dnf-automatic` solo de seguridad, con las mismas exclusiones. Hoy hay 618 actualizaciones que no son de seguridad y que no se instalaron.
+- **Acceso temporal de Alexis:** después de las defensas se quitan `alexis` (`userdel -r`), el share de Tailscale y la regla de la ACL del puerto 22.

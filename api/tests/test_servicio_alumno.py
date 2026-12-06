@@ -35,10 +35,11 @@ def test_mis_datos_sin_registro():
 def test_boleta_filtra_por_el_alumno_del_token():
     fila = {"inscripcion_id": 1, "materia_clave": "ISC701", "materia": "Datos",
             "parcial1": Decimal("8.5"), "parcial2": None, "parcial3": None,
-            "promedio_parciales": Decimal("8.5"), "final": None}
+            "promedio_parciales": None, "final": None, "parciales_capturados": 1}
     srv, cur = servicio([fila])
     boleta = srv.boleta(ALUMNO)
     assert boleta[0].parcial1 == 8.5 and boleta[0].final is None
+    assert boleta[0].estado_promedio == "incompleto"
     assert cur.sql_de_negocio()[0][1] == (7,)
 
 

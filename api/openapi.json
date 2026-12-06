@@ -3945,6 +3945,7 @@
           "administrador"
         ],
         "summary": "Agregar un horario a un grupo",
+        "description": "409 si choca con otro grupo del profesor o de un alumno inscrito (db/18).",
         "operationId": "agregar_horario_admin_grupos__grupo_id__horarios_post",
         "security": [
           {
@@ -4003,6 +4004,9 @@
           },
           "404": {
             "description": "No existe o no es tuyo (no se revela cuál de los dos)"
+          },
+          "409": {
+            "description": "Regla de negocio: duplicado o entrega fuera de tiempo"
           }
         }
       }
@@ -6330,6 +6334,22 @@
               }
             ],
             "title": "Final"
+          },
+          "parciales_capturados": {
+            "type": "integer",
+            "maximum": 3.0,
+            "minimum": 0.0,
+            "title": "Parciales Capturados"
+          },
+          "estado_promedio": {
+            "type": "string",
+            "enum": [
+              "completo",
+              "incompleto"
+            ],
+            "title": "Estado Promedio",
+            "description": "'incompleto' mientras falte algún parcial (el promedio viene null).",
+            "readOnly": true
           }
         },
         "type": "object",
@@ -6341,7 +6361,9 @@
           "parcial2",
           "parcial3",
           "promedio_parciales",
-          "final"
+          "final",
+          "parciales_capturados",
+          "estado_promedio"
         ],
         "title": "MateriaBoleta"
       },
