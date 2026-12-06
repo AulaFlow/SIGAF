@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../repositorios/profesor_repositorio.dart';
 import '../../servicios/sesion.dart';
+import '../../widgets/aviso_copia.dart';
 import '../examenes/comun_examenes.dart';
 import '../mensajes/conversaciones_pantalla.dart';
 import 'comun_profe.dart';
@@ -106,28 +107,30 @@ class _InicioProfeState extends State<InicioProfePantalla> {
         ),
       ],
     ),
-    body: Cargar<List<Json>>(
-      futuro: futuro,
-      reintentar: recargar,
-      builder: (context, grupos) => RefreshIndicator(
-        onRefresh: () async {
-          recargar();
-          try {
-            await futuro;
-          } catch (_) {}
-        },
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(16),
-          children: [
-            if (grupos.isEmpty)
-              const Vacio(Icons.groups_outlined, 'No tienes grupos asignados')
-            else
-              for (final g in grupos) ...[
-                tarjeta(g),
-                const SizedBox(height: 12),
-              ],
-          ],
+    body: ConAvisoCopia(
+      child: Cargar<List<Json>>(
+        futuro: futuro,
+        reintentar: recargar,
+        builder: (context, grupos) => RefreshIndicator(
+          onRefresh: () async {
+            recargar();
+            try {
+              await futuro;
+            } catch (_) {}
+          },
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.all(16),
+            children: [
+              if (grupos.isEmpty)
+                const Vacio(Icons.groups_outlined, 'No tienes grupos asignados')
+              else
+                for (final g in grupos) ...[
+                  tarjeta(g),
+                  const SizedBox(height: 12),
+                ],
+            ],
+          ),
         ),
       ),
     ),

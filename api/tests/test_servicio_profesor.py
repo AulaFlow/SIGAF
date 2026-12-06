@@ -3,13 +3,19 @@ from decimal import Decimal
 
 import pytest
 
-from app.dominio.excepciones import NoEncontradoError
+from app.dominio.excepciones import FinalValidadaError, NoEncontradoError
 from app.dominio.personas import Profesor
 from app.esquemas.asistencias import ListaDeAsistencia, hoy_escolar
-from app.esquemas.calificaciones import CalificacionNueva
+from app.esquemas.calificaciones import CalificacionCorregida, CalificacionNueva
 from app.esquemas.entregas import CalificacionDeEntrega
 from app.esquemas.tareas import TareaNueva
-from app.repositorios.profesor import SQL_CREAR_TAREA, SQL_CREAR_TAREA_CON_MARGEN
+from app.repositorios.profesor import (
+    SQL_CALIFICACION_DEL_PROFESOR,
+    SQL_CORREGIR_CALIFICACION,
+    SQL_CREAR_TAREA,
+    SQL_CREAR_TAREA_CON_MARGEN,
+    SQL_VALIDAR_CALIFICACION_FINAL,
+)
 from app.servicios.profesor import ServicioProfesor
 from tests.fakes import bd_falsa
 
@@ -105,6 +111,90 @@ def test_registrar_calificacion_ajena():
                                                             valor="8"))
 
 
+def test_validar_final_propia():
+    srv, cur = servicio({"calificacion_id": 11, "inscripcion_id": 3, "tipo": "final",
+                         "valor": Decimal("8.50"), "validada": True})
+    r = srv.validar_calificacion_final(PROFE, 11)
+    assert (r.calificacion_id, r.tipo, r.valor, r.validada) == (11, "final", 8.5, True)
+    sql, params = cur.sql_de_negocio()[0]
+    assert sql == SQL_VALIDAR_CALIFICACION_FINAL
+    assert params == (11, 5)          # la calificación de la ruta y el profesor DEL TOKEN
+
+
+def test_validar_final_ajena_parcial_o_inactiva_es_404():
+    # La base no devuelve fila en los tres casos: no es suya, no es final o la inscripción
+    # no está activa. El servicio no distingue cuál fue (no revela datos de otros grupos).
+    srv, cur = servicio(None)
+    with pytest.raises(NoEncontradoError, match="no es de tus grupos"):
+        srv.validar_calificacion_final(PROFE, 11)
+    assert len(cur.sql_de_negocio()) == 1
+
+
+def test_sql_de_validar_exige_final_activa_y_del_profesor():
+    sql = " ".join(SQL_VALIDAR_CALIFICACION_FINAL.split())
+    assert sql.startswith("UPDATE calificacion c SET validada = true")
+    for condicion in ("c.calificacion_id = %s", "c.tipo = 'final'", "i.estado = 'activa'",
+                      "g.profesor_id = %s", "i.inscripcion_id = c.inscripcion_id"):
+        assert condicion in sql
+    assert sql.count("%s") == 2       # todo lo demás es fijo: nada se arma con texto del cliente
+
+
+def _fila(tipo="parcial2", valor="7.50", validada=False):
+    return {"calificacion_id": 11, "inscripcion_id": 3, "tipo": tipo,
+            "valor": Decimal(valor), "validada": validada}
+
+
+@pytest.mark.parametrize(("tipo", "validada"), [("parcial2", False), ("parcial1", True),
+                                                 ("final", False)])
+def test_corregir_parcial_o_final_sin_validar(tipo, validada):
+    # Un parcial se corrige aunque esté "validado": la regla solo protege a la final.
+    srv, cur = servicio({"calificacion_id": 11, "tipo": tipo, "validada": validada},
+                        _fila(tipo, "9.00", validada))
+    r = srv.corregir_calificacion(PROFE, 11, CalificacionCorregida(valor="9"))
+    assert (r.calificacion_id, r.tipo, r.valor) == (11, tipo, 9.0)
+    (sql1, p1), (sql2, p2) = cur.sql_de_negocio()
+    assert (sql1, p1) == (SQL_CALIFICACION_DEL_PROFESOR, (11, 5))   # profesor DEL TOKEN
+    assert (sql2, p2) == (SQL_CORREGIR_CALIFICACION, (Decimal("9"), 11))
+
+
+def test_corregir_final_validada_es_409_y_no_escribe():
+    srv, cur = servicio({"calificacion_id": 11, "tipo": "final", "validada": True})
+    with pytest.raises(FinalValidadaError, match="La final ya está validada"):
+        srv.corregir_calificacion(PROFE, 11, CalificacionCorregida(valor="9"))
+    assert len(cur.sql_de_negocio()) == 1           # solo la lectura: no hubo UPDATE
+
+
+def test_corregir_ajena_o_inactiva_es_404_y_no_escribe():
+    srv, cur = servicio(None)
+    with pytest.raises(NoEncontradoError, match="no es de tus grupos"):
+        srv.corregir_calificacion(PROFE, 11, CalificacionCorregida(valor="9"))
+    assert len(cur.sql_de_negocio()) == 1
+
+
+def test_corregir_si_la_base_no_actualiza_tambien_es_409():
+    # Defensa extra: el UPDATE repite la regla en su WHERE; si no toca la fila, 409.
+    srv, _ = servicio({"calificacion_id": 11, "tipo": "final", "validada": False}, None)
+    with pytest.raises(FinalValidadaError):
+        srv.corregir_calificacion(PROFE, 11, CalificacionCorregida(valor="9"))
+
+
+@pytest.mark.parametrize("valor", ["10.5", "-1", "abc"])
+def test_corregir_valor_fuera_de_escala_no_se_acepta(valor):
+    with pytest.raises(ValueError):
+        CalificacionCorregida(valor=valor)
+
+
+def test_sql_de_corregir_bloquea_y_exige_activa_del_profesor():
+    leer = " ".join(SQL_CALIFICACION_DEL_PROFESOR.split())
+    for condicion in ("c.calificacion_id = %s", "i.estado = 'activa'", "g.profesor_id = %s",
+                      "FOR UPDATE OF c"):
+        assert condicion in leer
+    corregir = " ".join(SQL_CORREGIR_CALIFICACION.split())
+    assert corregir.startswith("UPDATE calificacion SET valor = %s")
+    assert "NOT (tipo = 'final' AND validada)" in corregir
+    assert leer.count("%s") == 2 and corregir.count("%s") == 2
+
+
 FILA_TAREA_GRUPO = {**FILA_TAREA, "entregas": 2, "sin_calificar": 1}
 FILA_ENTREGA = {"entrega_id": 9, "alumno_id": 7, "nombre": "Ana", "apellidos": "Ruiz",
                 "entregada_en": LIMITE, "estado": "a_tiempo", "archivo_ruta": None,
@@ -179,3 +269,34 @@ def test_asistencia_de_grupo_ajeno():
     srv, _ = servicio(None)
     with pytest.raises(NoEncontradoError):
         srv.asistencia_de_grupo(PROFE, 4, LIMITE.date())
+
+
+# ---------------------------------------------------- archivo de una entrega (#29)
+
+def servicio_con_archivos(tmp_path, *respuestas):
+    from app.datos.archivos import AlmacenDeArchivos
+
+    bd, cur = bd_falsa(*respuestas)
+    return ServicioProfesor(bd, AlmacenDeArchivos(tmp_path)), cur
+
+
+def test_archivo_de_entrega_propia(tmp_path):
+    (tmp_path / "3").mkdir()
+    (tmp_path / "3" / "abc.pdf").write_bytes(b"%PDF-1.7")
+    srv, cur = servicio_con_archivos(tmp_path, {"archivo_ruta": "3/abc.pdf",
+                                                "archivo_tipo": "application/pdf"})
+    archivo = srv.archivo_de_entrega(PROFE, 9)
+    assert archivo.ruta == (tmp_path / "3" / "abc.pdf").resolve()
+    assert (archivo.tipo, archivo.nombre) == ("application/pdf", "entrega_9.pdf")
+    assert cur.sql_de_negocio()[0][1] == (9, 5)        # entrega de la URL, profe del token
+
+
+@pytest.mark.parametrize("fila", [
+    None,                                                          # no existe o es de otro
+    {"archivo_ruta": None, "archivo_tipo": None},                  # entrega sin archivo
+    {"archivo_ruta": "entregas/7/foto.jpg", "archivo_tipo": "image/jpeg"},   # de antes del #29
+])
+def test_archivo_de_entrega_sin_archivo_es_404(tmp_path, fila):
+    srv, _ = servicio_con_archivos(tmp_path, fila)
+    with pytest.raises(NoEncontradoError):
+        srv.archivo_de_entrega(PROFE, 9)

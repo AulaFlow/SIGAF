@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../servicios/sesion.dart';
+import '../../widgets/aviso_copia.dart';
 import '../examenes/comun_examenes.dart';
 import 'alumnos_admin_tab.dart';
 import 'catalogos_tab.dart';
@@ -48,14 +49,16 @@ class _InicioAdminState extends State<InicioAdminPantalla> {
         ),
       ],
     ),
-    body: IndexedStack(
-      index: seccion,
-      children: const [
-        AlumnosAdminTab(),
-        ProfesoresAdminTab(),
-        GruposAdminTab(),
-        CatalogosTab(),
-      ],
+    body: ConAvisoCopia(
+      child: IndexedStack(
+        index: seccion,
+        children: const [
+          AlumnosAdminTab(),
+          ProfesoresAdminTab(),
+          GruposAdminTab(),
+          CatalogosTab(),
+        ],
+      ),
     ),
     bottomNavigationBar: NavigationBar(
       selectedIndex: seccion,

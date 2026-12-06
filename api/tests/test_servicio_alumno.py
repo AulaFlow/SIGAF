@@ -163,3 +163,75 @@ def test_perfil_de_un_profe_que_no_le_da_clase():
     with pytest.raises(NoEncontradoError, match="no te da clases"):
         srv.perfil_de_profesor(ALUMNO, 3)
     assert len(cur.sql_de_negocio()) == 1
+
+
+# ------------------------------------------------------- entrega con archivo (#29)
+
+PNG = b"\x89PNG\r\n\x1a\n" + b"x" * 20
+
+
+def servicio_con_archivos(tmp_path, *respuestas):
+    from app.datos.archivos import AlmacenDeArchivos
+
+    bd, cur = bd_falsa(*respuestas)
+    return ServicioAlumno(bd, AlmacenDeArchivos(tmp_path)), cur
+
+
+def archivos_en(tmp_path):
+    return [p for p in tmp_path.rglob("*") if p.is_file()]
+
+
+def test_entregar_archivo_guarda_y_registra_la_ruta(tmp_path):
+    import io
+
+    srv, cur = servicio_con_archivos(tmp_path, {"inscripcion_id": 99},
+                                     {"entrega_id": 1, "tarea_id": 3, "entregada_en": AHORA,
+                                      "estado": "a_tiempo"})
+    r = srv.entregar_archivo(ALUMNO, 3, io.BytesIO(PNG))
+    assert r.entrega_id == 1
+    (guardado,) = archivos_en(tmp_path)
+    assert guardado.read_bytes() == PNG
+    _, insert = cur.sql_de_negocio()
+    ruta, tamano, tipo = insert[1][2:]
+    assert ruta == f"3/{guardado.name}" and (tamano, tipo) == (len(PNG), "image/png")
+    assert insert[1][:2] == (3, 99)                    # tarea de la URL, inscripción del alumno
+
+
+def test_entregar_archivo_de_tarea_ajena_no_toca_el_disco(tmp_path):
+    import io
+
+    srv, cur = servicio_con_archivos(tmp_path, None)
+    with pytest.raises(NoEncontradoError):
+        srv.entregar_archivo(ALUMNO, 3, io.BytesIO(PNG))
+    assert archivos_en(tmp_path) == [] and len(cur.sql_de_negocio()) == 1
+
+
+def test_entregar_archivo_de_tipo_invalido_no_inserta(tmp_path):
+    import io
+
+    from app.dominio.excepciones import TipoDeArchivoNoPermitidoError
+
+    srv, cur = servicio_con_archivos(tmp_path, {"inscripcion_id": 99})
+    with pytest.raises(TipoDeArchivoNoPermitidoError):
+        srv.entregar_archivo(ALUMNO, 3, io.BytesIO(b"MZ ejecutable"))
+    assert archivos_en(tmp_path) == [] and len(cur.sql_de_negocio()) == 1
+
+
+def test_entregar_archivo_fuera_de_tiempo_borra_el_archivo(tmp_path):
+    import io
+
+    from app.datos.archivos import AlmacenDeArchivos
+
+    bd, cur = bd_falsa({"inscripcion_id": 99})
+    original = cur.execute
+
+    def execute(sql, parametros=()):
+        original(sql, parametros)
+        if sql.lstrip().startswith("INSERT INTO entrega"):
+            raise ErrorBD("SG001", "Entrega fuera de tiempo para la tarea 3")
+
+    cur.execute = execute
+    with pytest.raises(EntregaFueraDeTiempoError):
+        ServicioAlumno(bd, AlmacenDeArchivos(tmp_path)).entregar_archivo(ALUMNO, 3,
+                                                                          io.BytesIO(PNG))
+    assert archivos_en(tmp_path) == []                 # no quedan archivos huérfanos

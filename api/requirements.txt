@@ -1,4 +1,9 @@
 fastapi==0.165.0
+# Dependencia de fastapi, fijada a mano: fastapi pide opentelemetry-api>=1.44.0 sin tope y
+# su middleware llama a _logs.get_logger() con argumentos posicionales; la 1.46.0 los volvió
+# keyword-only y toda petición truena con TypeError (fastapi 0.165.1 tampoco lo corrige).
+# Quitar el pin cuando una versión de fastapi lo arregle (probar con pytest).
+opentelemetry-api==1.45.3
 uvicorn[standard]==0.54.0
 psycopg[binary]==3.3.9
 psycopg-pool==3.3.3
@@ -6,3 +11,4 @@ pymongo==4.20.1
 PyJWT==2.15.1
 bcrypt==5.0.0
 tzdata==2025.2
+python-multipart==0.0.34
