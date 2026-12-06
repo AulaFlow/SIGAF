@@ -29,7 +29,10 @@ cd "$(dirname "$0")/.."
 MODO="${1:-}"
 SEG="${2:-90}"
 EVIDENCIA_FEDORA="proyectofinal/sigaf-evidencias/27_d20"   # relativo al $HOME de la Fedora
-REMOTO_DB="cd ~/proyectofinal/wt-d20/db && COMPOSE_FILE=docker-compose.yml:docker-compose.fedora.yml"
+# Carpeta del repo en la Fedora (relativa a su $HOME). Otra, p. ej. un worktree:
+#   SIGAF_DIR_FEDORA=proyectofinal/wt-seguridad bash patroni/prueba_particion_vpn.sh todo
+DIR_FEDORA="${SIGAF_DIR_FEDORA:-proyectofinal/SIGAF}"
+REMOTO_DB="cd ~/$DIR_FEDORA/db && COMPOSE_FILE=docker-compose.yml:docker-compose.fedora.yml"
 
 case "$MODO" in
     mac|todo) export COMPOSE_FILE=docker-compose.yml:docker-compose.mac.yml
@@ -137,7 +140,19 @@ verificar() {
     echo "   B (Fedora): $b filas escritas por la Fedora; copia de B (Mac): $cb"
     if [ "$a" = "$ca" ] && [ "$b" = "$cb" ]; then echo "   ✔ Cero pérdida: las dos copias tienen todo"
     else echo "   ✘ Alguna copia no está al día"; FALLO=1; fi
-    echo "   API de la Mac con todo arriba:"; sonda arriba || FALLO=1
+    # El pool de la API reintenta con espera creciente: puede tardar en volver a B.
+    local t0=$SECONDS salida
+    echo "   $(ahora) API de la Mac con todo arriba (reintenta hasta 90 s):"
+    while ! salida="$(sonda arriba 2>&1)"; do
+        [ $((SECONDS - t0)) -ge 90 ] && break
+        sleep 3
+    done
+    echo "$salida"
+    if echo "$salida" | grep -q '✘'; then
+        echo "   ✘ La API de la Mac no volvió a leer B del fragmento en 90 s"; FALLO=1
+    else
+        echo "   $(ahora) ✔ La API de la Mac volvió a leer B del fragmento en $((SECONDS - t0)) s"
+    fi
 }
 
 case "$MODO" in
@@ -146,7 +161,7 @@ case "$MODO" in
     todo)
         # En segundo plano: al caer la VPN esa sesión ssh se queda colgada, y la Mac
         # tiene que empezar a revisar desde el primer segundo del corte.
-        ssh -n fedora "mkdir -p ~/$EVIDENCIA_FEDORA && cd ~/proyectofinal/wt-d20/db && nohup bash patroni/prueba_particion_vpn.sh fedora $SEG > ~/$EVIDENCIA_FEDORA/particion_fedora.log 2>&1 < /dev/null &" >/dev/null 2>&1 &
+        ssh -n fedora "mkdir -p ~/$EVIDENCIA_FEDORA && cd ~/$DIR_FEDORA/db && nohup bash patroni/prueba_particion_vpn.sh fedora $SEG > ~/$EVIDENCIA_FEDORA/particion_fedora.log 2>&1 < /dev/null &" >/dev/null 2>&1 &
         mac
         verificar
         echo; echo "== Lo que vio la Fedora (su log):"

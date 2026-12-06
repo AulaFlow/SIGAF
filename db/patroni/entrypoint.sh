@@ -126,6 +126,7 @@ ${REWIND_AUTH}
     password_encryption: scram-sha-256
     log_connections: "on"
     log_disconnections: "on"
+    log_line_prefix: "%m [%p] %u@%d %h "
     log_statement: ddl
   pg_hba:
     - local all postgres peer
@@ -152,6 +153,31 @@ chmod 600 /etc/patroni.yml
 # libpq se rinde si en 10 s no termina de conectar (también la replicación). Sin
 # esto, en un failover del otro lado la copia se quedó colgada a media conexión
 # con el HAProxy de la otra máquina y no siguió al primario nuevo (D20).
+# El walreceiver no respeta este límite: para él está vigilar_copia (abajo).
 export PGCONNECT_TIMEOUT=10
+
+# Vigilante de las copias (#84). En la Mac, el proxy de red de OrbStack no
+# avisa al contenedor cuando la otra máquina cierra la conexión, y el
+# walreceiver se queda esperando para siempre en LibPQWalReceiverConnect.
+# Si lleva más de 60 s así, se le manda SIGTERM y PostgreSQL lo relanza.
+# Solo toca al walreceiver: el PID sale de pg_stat_activity y se revisa con ps.
+vigilar_copia() {
+    # Sin "set -e": si la consulta no trae filas, read falla y el ciclo debe seguir.
+    set +e
+    local pid seg
+    while sleep 15; do
+        read -r pid seg < <(gosu postgres psql -d postgres -AtX -F ' ' -c "
+            SELECT pid, extract(epoch FROM now() - backend_start)::int
+            FROM pg_stat_activity
+            WHERE backend_type = 'walreceiver'
+              AND wait_event = 'LibPQWalReceiverConnect'
+              AND now() - backend_start > interval '60 seconds'" 2>/dev/null)
+        [ -n "$pid" ] || continue
+        ps -o args= -p "$pid" | grep -q walreceiver || continue
+        echo "$(date -u '+%F %T') UTC vigilante: walreceiver $pid atorado conectando ${seg} s; SIGTERM"
+        kill -TERM "$pid"
+    done
+}
+case "$FRAGMENTO" in *-copia) vigilar_copia & ;; esac
 
 exec gosu postgres /opt/patroni/bin/patroni /etc/patroni.yml
