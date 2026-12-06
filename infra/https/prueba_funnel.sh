@@ -78,7 +78,17 @@ case "$web" in
     *)   mal "8444 GET /: $web" ;;
 esac
 
-echo "== 3. Límite de intentos (8444: 10 fallidos por minuto por IP)"
+echo "== 3. Admin: por el 8444 solo con Tailscale-User-Login (lo pone tailscaled a la tailnet)"
+admin() { codigo "$@" "$FUNNEL/api/admin/alumnos"; }
+esperado "sin encabezados de Tailscale" "$(admin)" 403
+esperado "desde Internet (Tailscale-Funnel-Request: ?1)" "$(admin -H 'Tailscale-Funnel-Request: ?1')" 403
+esperado "ruta en %xx (/api/%61dmin/alumnos)" "$(codigo "$FUNNEL/api/%61dmin/alumnos")" 403
+esperado "Tailscale-User-Login vacío" "$(admin -H 'Tailscale-User-Login;')" 403
+esperado "Tailscale-User-Login y también ?1" "$(admin -H 'Tailscale-User-Login: x@ejemplo.com' -H 'Tailscale-Funnel-Request: ?1')" 403
+esperado "desde la tailnet (pasa; la API pide token)" "$(admin -H 'Tailscale-User-Login: x@ejemplo.com')" 401
+esperado "8443 /admin/alumnos (LAN, sigue)" "$(codigo $LAN/admin/alumnos)" 401
+
+echo "== 4. Límite de intentos (8444: 10 fallidos por minuto por IP)"
 IP="$(ip_al_azar 198.51.100)"
 if [ -n "${SIGAF_CORREO:-}" ]; then
     printf "   Contraseña de %s: " "$SIGAF_CORREO"; read -rs CLAVE; echo
@@ -99,12 +109,12 @@ if docker compose logs --no-log-prefix --since "$INICIO" https 2>/dev/null \
     | grep -q "funnel .* 429 .*{$IP|"; then ok "el 429 quedó en el log de HAProxy con la IP $IP"
 else mal "no encontré el 429 de $IP en el log de HAProxy"; fi
 
-echo "== 4. Límite en el 8443 (30 por minuto por IP; en la Mac todos son 192.168.77.1)"
+echo "== 5. Límite en el 8443 (30 por minuto por IP; en la Mac todos son 192.168.77.1)"
 n=0; r=401
 while [ "$r" = 401 ] && [ $n -lt 31 ]; do r="$(login_malo "$LAN/auth/login" "")"; n=$((n + 1)); done
 esperado "8443: 429 a más tardar en el intento 31" "$r" 429
 
-echo "== 5. El 8444 no se ve desde fuera de esta máquina"
+echo "== 6. El 8444 no se ve desde fuera de esta máquina"
 lan_ip="$(ipconfig getifaddr en0 2>/dev/null || hostname -I 2>/dev/null | awk '{print $1}')"
 if ssh -o ConnectTimeout=5 -o BatchMode=yes fedora true 2>/dev/null; then
     for destino in "$lan_ip" sigaf-mac; do
