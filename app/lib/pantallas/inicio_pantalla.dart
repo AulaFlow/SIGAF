@@ -6,6 +6,7 @@ import '../repositorios/alumno_repositorio.dart';
 import '../servicios/sesion.dart';
 import '../widgets/estado.dart';
 import 'lista_pantalla.dart';
+import 'situacion_pantalla.dart';
 import 'aula_alumno_pantalla.dart';
 import 'examenes/examenes_alumno_pantalla.dart';
 import 'tareas/tareas_pantalla.dart';
@@ -37,6 +38,7 @@ class _InicioState extends State<InicioPantalla> {
     'Exámenes',
     'Mensajes',
     'Mi aula',
+    'Mi situacion',
   ];
 
   static const icons = [
@@ -46,6 +48,7 @@ class _InicioState extends State<InicioPantalla> {
     Icons.quiz_rounded,
     Icons.forum_rounded,
     Icons.school_outlined,
+    Icons.insights_rounded,
   ];
 
   void navegar(int i) {
@@ -317,6 +320,10 @@ class _InicioState extends State<InicioPantalla> {
             pagina = ConversacionesPantalla(
               key: ValueKey('mensajes-$revision'),
             );
+            break;
+
+          case 6:
+            pagina = const SituacionPantalla();
             break;
 
           case 5:
