@@ -8,12 +8,13 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
+from app.dominio.excepciones import FragmentoNoDisponibleError
 from app.dominio.personas import Administrador, Alumno, Profesor
 from app.main import crear_app
 from app.rutas.servicios import servicio_alumno
-from app.seguridad import ALGORITMO, crear_token, persona_desde_token
+from app.seguridad import ALGORITMO, comprobador_de_activo, crear_token, persona_desde_token
 from app.servicios.alumno import ServicioAlumno
-from tests.fakes import configuracion, mongo_falso
+from tests.fakes import bd_falsa, configuracion, mongo_falso
 
 LLAVE = "j" * 32
 OTRA_LLAVE = "k" * 32
@@ -129,13 +130,19 @@ def test_texto_que_no_es_token(basura):
 # Aquí NO se reemplaza usuario_actual con dependency_overrides: el encabezado
 # Authorization recorre HTTPBearer -> usuario_actual -> requiere_rol -> la ruta.
 
-@pytest.fixture
-def app_y_servicio() -> tuple[TestClient, Mock]:
+def _app_con_servicio():
     app = crear_app(configuracion(jwt_llave=LLAVE), fabrica_pool=lambda config: None,
                     fabrica_mongo=mongo_falso)
     servicio = Mock(spec=ServicioAlumno)
     servicio.boleta.return_value = []
     app.dependency_overrides[servicio_alumno] = lambda: servicio
+    return app, servicio
+
+
+@pytest.fixture
+def app_y_servicio() -> tuple[TestClient, Mock]:
+    app, servicio = _app_con_servicio()
+    app.dependency_overrides[comprobador_de_activo] = lambda: lambda usuario_id: True
     return TestClient(app), servicio
 
 
@@ -177,3 +184,59 @@ def test_sin_token_valido_da_401_y_no_llega_al_servicio(app_y_servicio, encabeza
     assert r.status_code == 401
     assert r.headers["www-authenticate"] == "Bearer"
     servicio.boleta.assert_not_called()
+
+
+# --- #97: un usuario desactivado deja de entrar en el acto ------------------
+# Aquí la revisión usa la base de app.state.bd (falsa), sin dependency_overrides.
+
+def _cliente_con_bd(bd) -> tuple[TestClient, Mock]:
+    app, servicio = _app_con_servicio()
+    app.state.bd = bd
+    return TestClient(app), servicio
+
+
+def test_usuario_activo_pasa_y_se_revisa_en_la_base_por_su_id():
+    bd, cur = bd_falsa({"activo": True})
+    cliente, servicio = _cliente_con_bd(bd)
+    r = cliente.get("/alumno/boleta", headers=con_token(crear_token(ALUMNO, LLAVE, 60)))
+    assert r.status_code == 200
+    assert ("SELECT activo FROM usuario WHERE usuario_id = %s", (10,)) in cur.ejecutadas
+    servicio.boleta.assert_called_once()
+
+
+@pytest.mark.parametrize("fila", [{"activo": False}, None], ids=["desactivado", "no-existe"])
+def test_usuario_desactivado_o_borrado_da_401_con_su_token_vigente(fila):
+    bd, _ = bd_falsa(fila)
+    cliente, servicio = _cliente_con_bd(bd)
+    r = cliente.get("/alumno/boleta", headers=con_token(crear_token(ALUMNO, LLAVE, 60)))
+    assert r.status_code == 401
+    assert r.headers["www-authenticate"] == "Bearer"
+    assert r.json() == cliente.get("/alumno/boleta").json()   # el mismo 401 que sin token
+    servicio.boleta.assert_not_called()
+
+
+def test_la_revision_es_de_solo_lectura():
+    bd = Mock()
+    bd.transaccion.return_value.__enter__ = Mock(return_value=Mock(fetchone=Mock(
+        return_value={"activo": True})))
+    bd.transaccion.return_value.__exit__ = Mock(return_value=False)
+    cliente, _ = _cliente_con_bd(bd)
+    cliente.get("/alumno/boleta", headers=con_token(crear_token(ALUMNO, LLAVE, 60)))
+    bd.transaccion.assert_called_once_with(solo_lectura=True)
+
+
+def test_base_caida_da_503_y_no_deja_pasar():
+    bd = Mock()
+    bd.transaccion.side_effect = FragmentoNoDisponibleError("A", escritura=False)
+    cliente, servicio = _cliente_con_bd(bd)
+    r = cliente.get("/alumno/boleta", headers=con_token(crear_token(ALUMNO, LLAVE, 60)))
+    assert r.status_code == 503
+    assert r.json()["error"] == "fragmento_no_disponible"
+    servicio.boleta.assert_not_called()
+
+
+def test_sin_token_no_se_consulta_la_base():
+    bd = Mock()
+    cliente, _ = _cliente_con_bd(bd)
+    assert cliente.get("/alumno/boleta").status_code == 401
+    bd.transaccion.assert_not_called()
