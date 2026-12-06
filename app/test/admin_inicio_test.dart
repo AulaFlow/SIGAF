@@ -7,6 +7,25 @@ import 'package:sigaf/repositorios/admin_repo_falso.dart';
 import 'package:sigaf/repositorios/admin_repositorio.dart';
 import 'package:sigaf/servicios/api_cliente.dart';
 
+const mensajeFunnel =
+    'El módulo de administrador no se abre desde Internet; entra desde un '
+    'dispositivo de la tailnet';
+
+/// Como por Funnel (#90): el HAProxy niega /api/admin hasta que [bloqueado] es false.
+class AdminRepoPorFunnel extends AdminRepoFalso {
+  bool bloqueado = true;
+  int consultas = 0;
+
+  @override
+  Future<List<Json>> carreras() async {
+    consultas++;
+    if (bloqueado) {
+      throw ApiError(403, mensajeFunnel, codigoAdminSoloTailnet, mensajeFunnel);
+    }
+    return super.carreras();
+  }
+}
+
 void main() {
   testWidgets('Inicio del admin cambia de sección y muestra catálogos', (
     t,
@@ -50,4 +69,31 @@ void main() {
       expect(find.text('Administración · Alumnos'), findsOneWidget);
     },
   );
+
+  testWidgets('#92: por Funnel muestra el mensaje del 403 y no abre pestañas', (
+    t,
+  ) async {
+    final repo = AdminRepoPorFunnel();
+    await t.pumpWidget(
+      Provider<AdminRepositorio>.value(
+        value: repo,
+        child: const MaterialApp(home: InicioAdminPantalla()),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(find.text(mensajeFunnel), findsOneWidget);
+    expect(find.text('Reintentar'), findsOneWidget);
+    expect(find.byType(NavigationBar), findsNothing);
+    expect(find.text('Administración · Alumnos'), findsNothing);
+    expect(find.byType(TextFormField), findsNothing);
+    expect(find.byType(DropdownButtonFormField<int>), findsNothing);
+
+    repo.bloqueado = false;
+    await t.tap(find.text('Reintentar'));
+    await t.pumpAndSettle();
+    expect(find.text(mensajeFunnel), findsNothing);
+    expect(find.text('Administración · Alumnos'), findsOneWidget);
+    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(repo.consultas, greaterThanOrEqualTo(2));
+  });
 }

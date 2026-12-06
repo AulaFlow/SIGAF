@@ -16,6 +16,9 @@ const codigosDeFragmento = {
   'confirmacion_pendiente',
 };
 
+// 403 del HAProxy de Funnel (#90): /api/admin solo desde la tailnet.
+const codigoAdminSoloTailnet = 'admin_solo_tailnet';
+
 class ApiError implements Exception {
   final int status;
   final String mensaje;
@@ -157,7 +160,9 @@ class ApiCliente {
     if (r.statusCode == 503) {
       mensaje = 'Servicio no disponible';
     } else if (r.statusCode == 403) {
-      mensaje = 'No tienes permiso';
+      mensaje = data is Map && data['mensaje'] != null
+          ? data['mensaje'].toString()
+          : 'No tienes permiso';
     } else if (data is Map && data['mensaje'] != null) {
       mensaje = data['mensaje'].toString();
     } else if (r.statusCode == 422) {
