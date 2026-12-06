@@ -1,0 +1,87 @@
+# Encabezados del HAProxy de HTTPS (8443) después de la corrección. 2026-12-03T07:06:09Z
+# curl --cacert ca.crt -D - -o /dev/null https://localhost:8443<ruta>
+
+== GET /health
+HTTP/1.1 200 OK
+content-length: 15
+content-type: application/json
+vary: Origin
+strict-transport-security: max-age=31536000
+content-security-policy: default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'
+x-frame-options: DENY
+x-content-type-options: nosniff
+referrer-policy: no-referrer
+permissions-policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()
+cross-origin-opener-policy: same-origin
+cross-origin-embedder-policy: require-corp
+cross-origin-resource-policy: same-origin
+cache-control: no-store
+
+
+== GET /noexiste
+HTTP/1.1 404 Not Found
+content-length: 22
+content-type: application/json
+vary: Origin
+strict-transport-security: max-age=31536000
+content-security-policy: default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'
+x-frame-options: DENY
+x-content-type-options: nosniff
+referrer-policy: no-referrer
+permissions-policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()
+cross-origin-opener-policy: same-origin
+cross-origin-embedder-policy: require-corp
+cross-origin-resource-policy: same-origin
+cache-control: no-store
+
+
+== GET /docs
+HTTP/1.1 404 Not Found
+vary: Origin
+content-length: 22
+content-type: application/json
+strict-transport-security: max-age=31536000
+content-security-policy: default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'
+x-frame-options: DENY
+x-content-type-options: nosniff
+referrer-policy: no-referrer
+permissions-policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()
+cross-origin-opener-policy: same-origin
+cross-origin-embedder-policy: require-corp
+cross-origin-resource-policy: same-origin
+cache-control: no-store
+
+
+== GET /redoc
+HTTP/1.1 404 Not Found
+vary: Origin
+content-length: 22
+content-type: application/json
+strict-transport-security: max-age=31536000
+content-security-policy: default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'
+x-frame-options: DENY
+x-content-type-options: nosniff
+referrer-policy: no-referrer
+permissions-policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()
+cross-origin-opener-policy: same-origin
+cross-origin-embedder-policy: require-corp
+cross-origin-resource-policy: same-origin
+cache-control: no-store
+
+
+== GET /openapi.json
+HTTP/1.1 404 Not Found
+vary: Origin
+content-length: 22
+content-type: application/json
+strict-transport-security: max-age=31536000
+content-security-policy: default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'
+x-frame-options: DENY
+x-content-type-options: nosniff
+referrer-policy: no-referrer
+permissions-policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()
+cross-origin-opener-policy: same-origin
+cross-origin-embedder-policy: require-corp
+cross-origin-resource-policy: same-origin
+cache-control: no-store
+
