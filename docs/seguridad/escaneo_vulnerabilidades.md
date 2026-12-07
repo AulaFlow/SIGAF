@@ -189,7 +189,7 @@ que cambió la caché (H10, H11).
 | H12 Modern Web App | Info | Ya no aplica: `/docs` cerrado | `zap_despues.json` (PASS 10109) |
 | Adicional: `/openapi.json` y `/redoc` expuestos | — | Corregido: 404 en el 8443 | `encabezados_despues.txt` |
 
-### Pendiente: escaneo de las rutas de negocio
+### Límite: escaneo de las rutas de negocio
 
 Ninguno de los dos escaneos vio las rutas de negocio (límite de la sección 1). Para eso sirve un
 escaneo de API con el contrato del repo, que además corre reglas activas:
@@ -213,7 +213,7 @@ Los dos escaneos son del 3 dic, contra el 8443. El 5 dic en la noche entró el #
 el HAProxy del 8444 con Tailscale Funnel. Ese frontend repite los encabezados de seguridad del
 8443 en las respuestas de la API y cierra `/docs`, `/redoc` y `/openapi.json`, pero la CSP
 estricta y COEP no se ponen en la app web (romperían Flutter), así que ZAP sí marcaría ahí la
-falta de CSP. Queda pendiente un baseline contra la URL pública:
+falta de CSP. Queda como mejora un baseline contra la URL pública:
 
 ```powershell
 docker run --rm -v "${PWD}:/zap/wrk:rw" -t ghcr.io/zaproxy/zaproxy:stable `
@@ -240,7 +240,7 @@ de `pg_hba`). Ninguno es la IP de un equipo.
 |---|---|---|
 | La Fedora | `<IP LAN de la Mac>` | Qué publica la Mac a cualquiera de la misma red (casa o escuela) |
 | La Fedora | `<IP VPN de la Mac>` | Qué deja pasar la ACL de Tailscale |
-| Otro equipo (**Por verificar con Ricardo** cuál) | `<IP LAN de la Fedora>` y `<IP VPN de la Fedora>` | El sshd de la Fedora en la LAN y por la VPN |
+| La Mac | `<IP LAN de la Fedora>` y `<IP VPN de la Fedora>` | El sshd de la Fedora en la LAN y por la VPN (repetido el 6 dic, ver 7.4) |
 
 Puertos de interés: 5432-5435 (HAProxy de la base, un puerto por fragmento y papel), 7000
 (tablero de HAProxy), 22 (sshd de la Fedora).
@@ -274,8 +274,7 @@ y cada máquina publica su fragmento en la VPN con su propia capa. Lo que public
 | 7070 | Tablero de HAProxy | `127.0.0.1` | `db/docker-compose.yml`, `db/docker-compose.fedora.yml` |
 | 27017 | MongoDB (analítica) | `127.0.0.1` | `db/docker-compose.yml` |
 
-**Hecho:** después de D20 **no se repitió nmap**. La tabla de arriba sale de los archivos,
-no de un escaneo. El 8443 es el único puerto de SIGAF pensado para la LAN, y es el que revisó
+La tabla de arriba sale de los archivos; el escaneo con la topología de D20 está en 7.4. El 8443 es el único puerto de SIGAF pensado para la LAN, y es el que revisó
 ZAP (secciones 1 a 6).
 
 Para repetirlo (desde otra PC de la misma red; las IPs van en la línea de comandos, no en el repo):
@@ -291,8 +290,27 @@ nmap -Pn -sV --script ssl-enum-ciphers -p 8443 <IP LAN de la Mac>
 Antes de guardar la salida en `evidencias/nmap/`, reemplazar las IPs por los marcadores de
 arriba (por ejemplo, con `sed`), o dejarla fuera del repo como en el #43.
 
-**Por verificar con Ricardo:** repetir nmap con la topología de D20 antes de la defensa, con la
-salida fuera del repo como en el #43.
+### 7.4 nmap con la topología de D20 (6 dic 2026)
+
+Ricardo repitió nmap el 6 dic a las 16:17 (antes) y a las 16:38 (después), con los mismos 14
+puertos de arriba, en las dos direcciones (Fedora → Mac y Mac → Fedora), por la LAN (IPv4 e IPv6)
+y por la VPN. Las salidas siguen fuera del repo porque traen IPs reales; las analizó Salvador.
+
+| Destino | Antes (16:17) | Después (16:38) |
+|---|---|---|
+| Mac por LAN (IPv4 e IPv6) | Abiertos: 3307 (MySQL), 33060 (MySQL X), 5000 y 7000 (AirPlay), 8443 | Abierto solo 8443; el resto `closed` |
+| Mac por VPN | Abiertos 5432 y 5433; el resto `filtered` | Igual |
+| Fedora por LAN (IPv4) | Abierto solo 8443 | Igual |
+| Fedora por LAN (IPv6) | Abierto solo 8443; el resto `filtered` | Igual |
+| Fedora por VPN | Abiertos 22, 5434 y 5435; el resto `filtered` | Igual |
+
+- El cambio fue solo en la Mac: se cerraron MySQL y AirPlay hacia la LAN (N5 ya no aplica).
+- Por la VPN cada máquina expone solo sus puertos de PostgreSQL (y la Fedora el 22), como dice la
+  ACL de Tailscale de D20.
+- En la Fedora el 22 por la LAN sale `closed` y no `filtered` porque firewalld responde con
+  REJECT; la bitácora del firewall (`docs/seguridad/analisis_trafico.md`) muestra esos rechazos.
+- El 8443 sigue abierto en la LAN de las dos máquinas a propósito hasta la defensa (#90). La URL
+  pública de Funnel entra por el 8444, que solo escucha en `localhost`.
 
 **Valoración de Salvador:** N5 se acepta (es AirPlay de macOS, ajeno a SIGAF; se apaga en la Mac
 para la demo). N6 se acepta y queda documentado (D19). El 8443 abierto en todas las interfaces
@@ -300,6 +318,4 @@ es aceptable: es la única puerta de la app, con TLS, encabezados de seguridad y
 
 ## 8. Conclusiones
 
-ZAP pasó de 3 medios y 6 bajos a 0 cerrando `/docs` y poniendo encabezados en HAProxy. nmap
-cerró la base, el tablero y SSH en la LAN. Quedan dos límites: ZAP no revisó las rutas con login
-y nmap no se repitió tras D20.
+Las revisiones de seguridad me ayudaron a encontrar cosas que no eran tan evidentes al usar el sistema normalmente. ZAP señaló aspectos que tuvimos que corregir y Wireshark permitió detectar información que aparecía en una conexión sin cifrar. Después de los cambios, volvimos a revisar para comprobar que el problema ya no aparecía. Esto me enseñó que hay que revisar el sistema desde distintos puntos y que un resultado favorable no significa que ya se haya revisado todo.

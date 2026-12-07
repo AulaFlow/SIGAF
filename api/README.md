@@ -166,13 +166,13 @@ El administrador no tiene centro, así que su token no dice a qué fragmento ir.
 `ServicioAdministrador` primero busca el centro del grupo (inscribir) o del alumno
 (datos personales) y luego abre la transacción solo en ese fragmento.
 
-- **Provisional, pendiente de decisión del equipo:** el centro se busca preguntando en
+- **Decisión D11:** el centro se busca preguntando en
   todos los fragmentos (`BaseDistribuida.en_todos`). Cambiar de estrategia solo toca
   `ServicioAdministrador._ubicar`.
 - Si el alumno es de otro centro que el grupo, en ese fragmento no existe y
   `sp_inscribir_alumno` responde 404.
 - `GET /admin/alumnos/{alumno_id}/datos` usa `fn_datos_alumno` y necesita
-  `db/08_permisos_admin.sql` (decisión de seguridad pendiente); sin él, la base niega el
+  `db/08_permisos_admin.sql` (D12); sin él, la base niega el
   permiso y la API responde 500.
 
 ## Correr con Docker (issue #28)

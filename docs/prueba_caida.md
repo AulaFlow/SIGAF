@@ -94,7 +94,7 @@ Lo que muestra: si se corta la VPN, la Mac sigue atendiendo sin cambios y la
 Fedora no intenta quedarse con el primario; al volver, se pone al día sola.
 Evidencia (con IPs de la tailnet) fuera del repo.
 
-## Pendiente para las 4 laptops
+## Plan original de 4 laptops (lo reemplazó D20)
 
 - Un nodo por laptop: pg-a1 y pg-b1 en dos laptops, pg-a2 y pg-b2 en otras dos,
   una de ellas remota por la VPN (hoy: réplicas pg-a3 y pg-b3 en Fedora, D18).

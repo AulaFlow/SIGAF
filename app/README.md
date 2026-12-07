@@ -179,7 +179,7 @@ Las compilaciones Android, Windows y Web del PR original se probaron con la API 
 - No incluir contrasenas, tokens, archivos .env ni llaves privadas en Git.
 - No desactivar la validacion TLS para solucionar errores de conexion.
 
-## Limitaciones pendientes de verificar
+## Limitaciones conocidas
 
 - Transferencia fisica de archivos al servidor.
 - Pruebas desde un celular Android fisico.
