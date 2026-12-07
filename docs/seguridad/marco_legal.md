@@ -120,7 +120,7 @@ aparecen en el art. 15 y se dejan como información adicional:
 5. **Medios para ejercer los derechos ARCO** y para revocar el consentimiento.
 6. Cómo se avisará de **cambios** al aviso.
 
-Borrador de propuesta técnica (no implementado):
+Propuesta técnica (no implementada):
 
 - Pantalla de aviso **simplificado** en la app antes del primer login, con enlace al integral.
 - Columna `usuario.aviso_aceptado_en TIMESTAMPTZ` y versión del aviso, para demostrar que se
@@ -261,14 +261,11 @@ Resumen de lo que **no** cumple hoy (hechos; la valoración es de Salvador):
 | B7 | Respaldos firmados pero no cifrados | 5.5 | Alta | No (mejora: cifrar el dump) |
 | B8 | Mensajes en claro en la base | 2 | Media | No |
 | B9 | No hay procedimiento escrito para avisar a los titulares de una vulneración | 5 | Media | Sí (solo un documento) |
-| B10 | Un token sigue sirviendo hasta 60 min después de dar de baja la cuenta (decisión del 26 nov) | — | Baja | No |
+| B10 | Un token seguía sirviendo hasta 60 min después de dar de baja la cuenta (decisión del 26 nov) | — | Baja | **Sí (#102):** cada petición revisa que la cuenta siga activa; si no, 401 |
 
 ## 7. Conclusiones
 
-SIGAF cumple bien el deber de seguridad técnico: roles mínimos, nombres cifrados, matrícula
-seudonimizada, HTTPS, bitácoras y respaldos firmados. Lo que falta es administrativo: aviso de
-privacidad, procedimiento ARCO, conservación y aviso de vulneraciones. Con datos reales, lo
-primero sería el aviso (B1) y cifrar los respaldos (B7).
+Al revisar el marco legal entendí que cuidar los datos también implica explicar para qué se usan y atender las solicitudes de las personas. Aunque SIGAF no guarda algunos datos directamente, todavía puede relacionar cierta información académica con cada alumno. Por eso, antes de usarlo con datos reales, habría que completar el aviso de privacidad y dejar claro cómo se atenderían las solicitudes de acceso, corrección o cancelación. También sería importante proteger mejor los respaldos y definir cuánto tiempo se conserva la información.
 
 ## Fuentes para verificar
 

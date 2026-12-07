@@ -91,4 +91,21 @@ TLS del superusuario en las copias) y quedó corregido y verificado con una segu
 
 `sigaf-evidencias/84_seguridad/`: `sigaf_fisica.pcap`, `sigaf_tailscale0.pcap` (antes),
 `sigaf_tailscale0_despues.pcap`, `sigaf_tls.txt` (antes) y `sigaf_tls_despues.txt`. Las capturas
-de Wireshark, con las IPs anonimizadas, las agrega Salvador.
+de Wireshark están abajo.
+
+## Capturas de Wireshark (IPs y MACs anonimizadas)
+
+En las capturas `100.64.0.3` es la Mac, `100.64.0.2` la Fedora (IPs de Tailscale cambiadas) y
+`02:00:00:00:00:0x` son MACs falsas. Están en [`evidencias/wireshark/`](evidencias/wireshark/).
+
+| # | Archivo | Qué muestra |
+|---|---|---|
+| 1 | [`1_jerarquia_fisica.png`](evidencias/wireshark/1_jerarquia_fisica.png) | Jerarquía de protocolos de la red física: 100 % UDP (WireGuard) |
+| 2 | [`2_wireguard_cifrado.png`](evidencias/wireshark/2_wireguard_cifrado.png) | Paquete WireGuard *Transport Data* con *Encrypted Packet* |
+| 3 | [`3_jerarquia_tunel.png`](evidencias/wireshark/3_jerarquia_tunel.png) | Jerarquía dentro del túnel: TLS y PGSQL |
+| 4 | [`4_tls13_server_hello.png`](evidencias/wireshark/4_tls13_server_hello.png) | Server Hello con TLS 1.3 y `TLS_AES_256_GCM_SHA384` |
+| 5 | [`5_cero_sql.png`](evidencias/wireshark/5_cero_sql.png) | `frame contains "SELECT"` / `"password"`: 0 paquetes |
+| 6a | [`6a_startup_sin_cifrar.png`](evidencias/wireshark/6a_startup_sin_cifrar.png) | Antes: *Startup message* en claro con `user=postgres` |
+| 6b | [`6b_rechazo_no_encryption.png`](evidencias/wireshark/6b_rechazo_no_encryption.png) | Antes: el servidor lo rechaza con `no encryption` |
+| 6c | [`6c_despues_solo_ssl.png`](evidencias/wireshark/6c_despues_solo_ssl.png) | Después del #109: filtro `pgsql`, solo *SSL request* y *SSL response* |
+| 7 | [`7_openssl_verificacion_ok.png`](evidencias/wireshark/7_openssl_verificacion_ok.png) | `openssl s_client` con `-CAfile`: `Verification: OK` en `pg-a2` y `pg-b1` |

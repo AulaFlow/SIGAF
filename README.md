@@ -95,6 +95,7 @@ Paso a paso de la demostración (administrador, profesor, alumno y caída de un 
 | [`docs/seguridad/analisis_riesgos.md`](docs/seguridad/analisis_riesgos.md) | Análisis de riesgos (C-I-A) |
 | [`docs/seguridad/escaneo_vulnerabilidades.md`](docs/seguridad/escaneo_vulnerabilidades.md) | Escaneo con OWASP ZAP y nmap |
 | [`docs/seguridad/marco_legal.md`](docs/seguridad/marco_legal.md) | LFPDPPP 2025, aviso de privacidad y derechos ARCO |
+| [`docs/seguridad/analisis_trafico.md`](docs/seguridad/analisis_trafico.md) | Análisis de tráfico con tcpdump y Wireshark (antes y después del #109) |
 | [`docs/seguridad/hardening/hardening.md`](docs/seguridad/hardening/hardening.md) | Hardening del nodo B (Fedora) |
 | [`docs/seguridad/hardening/ids_fail2ban.md`](docs/seguridad/hardening/ids_fail2ban.md) | IDS del nodo B con fail2ban |
 | [`docs/guion_demo.md`](docs/guion_demo.md) | Guion de la demostración |
