@@ -1,3 +1,5 @@
+import '../avisos_sesion_pantalla.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -69,11 +71,19 @@ class _InicioAdminState extends State<InicioAdminPantalla> {
     },
   );
 
-  AppBar barra(String titulo) => AppBar(
+  AppBar barra(String titulo, {bool mostrarAvisos = false}) => AppBar(
     title: Text(titulo),
     backgroundColor: Colors.white,
     surfaceTintColor: Colors.white,
     actions: [
+      if (mostrarAvisos)
+        TextButton.icon(
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => const AvisosSesionPantalla()),
+          ),
+          icon: const Icon(Icons.campaign_outlined),
+          label: const Text('Avisos'),
+        ),
       IconButton(
         tooltip: 'Cerrar sesión',
         onPressed: salir,
@@ -114,7 +124,7 @@ class _InicioAdminState extends State<InicioAdminPantalla> {
 
   Widget principal() => Scaffold(
     backgroundColor: fondo,
-    appBar: barra('Administración · ${titulos[seccion]}'),
+    appBar: barra('Administración · ${titulos[seccion]}', mostrarAvisos: true),
     body: ConAvisoCopia(
       child: IndexedStack(
         index: seccion,

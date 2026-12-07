@@ -102,8 +102,8 @@ controles que ya hay, controles propuestos, y la valoración.
   4. Si el servicio de coordinación de Tailscale falla, los túneles ya abiertos siguen, pero un
      equipo que se reinicie puede no volver a conectarse; si la VPN está apagada al arrancar,
      los contenedores que publican en su IP no levantan (contras de D18).
-  5. Las llaves de los equipos caducan (180 días por defecto). **Por verificar con Ricardo:** revisar en la consola que
-     `sigaf-mac` y `sigaf-fedora` no caduquen antes de las defensas (7–11 dic).
+  5. Las llaves de los equipos caducan (180 días por defecto). **Control:** en la consola de Tailscale, desactivar la caducidad
+     de llave de `sigaf-mac` y `sigaf-fedora` o revisar que no caduquen antes de las defensas (7–11 dic).
 - **Amenaza:** cuenta del administrador de la tailnet comprometida, un cambio por error en la
   ACL, o caída del servicio el día de la demo.
 - **C-I-A:** C e I si la ACL se abre (cualquier equipo de la tailnet llega a etcd, replicación y

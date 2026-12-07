@@ -110,7 +110,7 @@ de la app no es el de ese servidor o la URL usa un nombre que no está en
 - En Docker Desktop (Windows/Mac) los puertos publicados pasan por un proxy de Docker,
   así que una conexión desde otra máquina puede llegar con la IP interna de Docker
   (`192.168.77.1`) en vez de la del celular. En Linux se ve la IP real.
-- `ca.key` sigue en el volumen `certs` (pendiente: sacarla de la PC de los nodos).
+- `ca.key` sigue en el volumen `certs` (riesgo conocido: lo ideal es sacarla de la PC de los nodos).
 
 ## Cómo se probó
 

@@ -8,14 +8,17 @@ distribuida. Todos los datos son **sintéticos** (~150 mil registros generados).
 
 ## Equipo y responsabilidades
 
-| Integrante | Materias | De qué se encargó |
-|---|---|---|
-| Alex (Álvaro Alexis Acosta) | Ingeniería de Datos I y Python | Docker de la base distribuida, Patroni y failover, `pg_rewind`, enrutador de la API, rutas HTTP, CRUD del administrador, API en Docker, subida de archivos, MongoDB y gráficas, monitoreo y respaldos, prueba de partición de red, registro de decisiones, pantallas de profesor y administrador, guion de la demo, hardening de los servidores Linux y detección de intrusos (IDS) |
-| Ricardo Figueroa | Ingeniería de Datos I y Python | Esquema SQL, triggers y funciones, generador de datos, reparto A/B, roles y TLS entre nodos, limpieza con pandas, exámenes y mensajería, D20 (un fragmento por máquina), commit en dos fases |
-| Kevin Saldivar | Programación de Dispositivos Móviles | App Flutter (login, panel, boleta, cámara, SQLite local), pruebas de widgets, releases APK / escritorio / web |
-| Salvador Olivares | Seguridad en Sistemas de Cómputo I | Login con JWT y bcrypt, bitácora de accesos, análisis de riesgos, escaneos nmap/ZAP, encabezados de seguridad en HAProxy, marco legal (LFPDPPP) |
+Cada integrante defiende como suyo lo que aparece en su fila. El reparto sale de los autores de
+los commits de cada pull request (`git log`); los números entre paréntesis son los PRs.
 
-El detalle de quién hizo cada cambio está en los PRs, en `git log` y en la
+| Integrante | Materias | Qué hizo |
+|---|---|---|
+| **Figueroa Flores Ángel Ricardo** | Ingeniería de Datos I, Python, Seguridad y Móviles | **Base de datos:** esquema relacional, índices, funciones, triggers y procedimiento (#2); generador de ~150 mil registros (#12, #16); roles con mínimo privilegio, cifrado AES-256, seudonimización HMAC y TLS entre nodos (#13); nodo remoto por la VPN (#51) y prueba de partición de la VPN (#55); D18 y D19, puertos y `pg_hba` (#52, #73); **D20, un fragmento completo por máquina**, con copias cruzadas y commit en dos fases (#78, #80). **Python:** limpieza con pandas (#14); ETL a MongoDB con POO y las gráficas del análisis (#15); API REST: pool DB-API con TLS y errores (#24, #31, #39), permisos (#38), rutas de profesor (#40), asistencias (#45), materias del alumno (#46), exámenes (#49, #57), mensajería (#61), contrato OpenAPI (#65), horario del administrador (#75), avisos (#111), usuario desactivado (#102) y nombres de catálogos (#104). **Seguridad:** firma Ed25519 de los respaldos (#42, #67, #68); hallazgos de nmap y tablero de HAProxy (#44); VPN con Tailscale (#50); bitácoras de conexiones de la red (#94); despliegue con Tailscale Funnel (#95, #96, #107); TLS obligatorio del superusuario de Patroni (#109); análisis de tráfico con tcpdump (#110). **Móviles:** pantallas de exámenes (#58), entrega de cualquier archivo y tareas entregadas (#59), mensajería (#60), HTTPS en el 8443 (#66), fechas de exámenes y tareas (#101) y la compilación web desplegada |
+| **Acosta Villalpando Álvaro Alexis** | Ingeniería de Datos I, Python, Seguridad y Móviles | **Base de datos:** Docker de la base distribuida (#18); Patroni + etcd + HAProxy con failover y prueba de caída (#20); enrutador por centro (#19); reparto de los datos en A y B (#21); MongoDB en Docker con el ETL de los dos fragmentos (#22); monitoreo de nodos, conexiones y tamaño, con respaldos programados (#32); prueba de partición de red dentro de una máquina (#54); usuario `sigaf_rewind` para `pg_rewind` (#79). **Python:** estructura inicial y CI (#1, #37); API en Docker (#34); rutas HTTP y sus pruebas (#24, #25); CRUD del administrador (#63); subida de foto o PDF en las entregas y descarga para el profesor (#87); registro de decisiones (#35). **Seguridad:** hardening del nodo B (#99, #105) e IDS con fail2ban (#100). **Móviles:** pantallas de profesor (#70) y de administrador (#72), aviso de dato de la copia (#83), guion de la demo (#82) |
+| **Olivares Mauricio Salvador** | Seguridad y Python | **Seguridad:** inicio de sesión con JWT y bcrypt, `usuario_actual()` y bitácora de accesos (#33); HTTPS de la API en el 8443 con la CA de SIGAF (D14, #48); análisis de riesgos CIA con la IA como factor y riesgos de Docker, SSH, Tailscale y Funnel (#53, #108); escaneo con OWASP ZAP y nmap, encabezados de seguridad en HAProxy, y marco legal (LFPDPPP) (#88); hallazgo del tráfico sin TLS en las capturas (#109). **Python y datos:** validación con pandera, DuckDB y tablero en Streamlit (#47); alerta temprana de alumnos en riesgo con semáforo (#81); reglas académicas: calificación final, periodo vigente, promedio de parciales y choques de horario (#86, #106); arreglo de la CI (#85) |
+| **Saldívar Morales Kevin Matthew** | Móviles | **App Flutter:** proyecto para Android, web y Windows; cliente HTTP con sesión JWT; persistencia local con SQLite; login, panel del alumno, boleta, tareas pendientes, cámara y galería para evidencias; pruebas de widgets (#36). Integración final: Mi aula con materias, horarios y asistencias; manejo de errores 422; entregas tardías; módulo de administrador (#77). Subida y descarga real de archivos, situación académica con MongoDB y evidencias en las tres plataformas (#89) |
+
+El detalle de cada cambio está en los PRs, en `git log` y en la
 [bitácora de IA](docs/bitacora_ia.md).
 
 ## Arquitectura
@@ -95,6 +98,7 @@ Paso a paso de la demostración (administrador, profesor, alumno y caída de un 
 | [`docs/seguridad/analisis_riesgos.md`](docs/seguridad/analisis_riesgos.md) | Análisis de riesgos (C-I-A) |
 | [`docs/seguridad/escaneo_vulnerabilidades.md`](docs/seguridad/escaneo_vulnerabilidades.md) | Escaneo con OWASP ZAP y nmap |
 | [`docs/seguridad/marco_legal.md`](docs/seguridad/marco_legal.md) | LFPDPPP 2025, aviso de privacidad y derechos ARCO |
+| [`docs/seguridad/analisis_trafico.md`](docs/seguridad/analisis_trafico.md) | Análisis de tráfico con tcpdump y Wireshark (antes y después del #109) |
 | [`docs/seguridad/hardening/hardening.md`](docs/seguridad/hardening/hardening.md) | Hardening del nodo B (Fedora) |
 | [`docs/seguridad/hardening/ids_fail2ban.md`](docs/seguridad/hardening/ids_fail2ban.md) | IDS del nodo B con fail2ban |
 | [`docs/guion_demo.md`](docs/guion_demo.md) | Guion de la demostración |
