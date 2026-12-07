@@ -12,6 +12,7 @@ from ..dependencias import BD, Estadisticas
 from ..esquemas.base import MAX_BIGINT
 from ..servicios.alumno import ServicioAlumno
 from ..servicios.autenticacion import ServicioAutenticacion
+from ..servicios.avisos import ServicioAvisos
 from ..servicios.examenes import ServicioExamenes
 from ..servicios.inscripciones import ServicioInscripciones
 from ..servicios.mensajes import ServicioMensajes
@@ -34,6 +35,10 @@ def servicio_mensajes(bd: BD) -> ServicioMensajes:
     return ServicioMensajes(bd)
 
 
+def servicio_avisos(bd: BD) -> ServicioAvisos:
+    return ServicioAvisos(bd)
+
+
 def servicio_inscripciones(bd: BD) -> ServicioInscripciones:
     return ServicioInscripciones(bd)
 
@@ -44,12 +49,13 @@ def servicio_autenticacion(bd: BD, request: Request) -> ServicioAutenticacion:
 
 Alumnos = Annotated[ServicioAlumno, Depends(servicio_alumno)]
 Autenticacion = Annotated[ServicioAutenticacion, Depends(servicio_autenticacion)]
+Avisos = Annotated[ServicioAvisos, Depends(servicio_avisos)]
 Examenes = Annotated[ServicioExamenes, Depends(servicio_examenes)]
 Profesores = Annotated[ServicioProfesor, Depends(servicio_profesor)]
 Inscripciones = Annotated[ServicioInscripciones, Depends(servicio_inscripciones)]
 Mensajes = Annotated[ServicioMensajes, Depends(servicio_mensajes)]
-__all__ = ["Alumnos", "Autenticacion", "Estadisticas", "Examenes", "IdRuta", "Inscripciones",
-           "Mensajes", "Profesores"]
+__all__ = ["Alumnos", "Autenticacion", "Avisos", "Estadisticas", "Examenes", "IdRuta",
+           "Inscripciones", "Mensajes", "Profesores"]
 
 # Id en la URL: entero positivo que cabe en BIGINT (FastAPI convierte el texto).
 IdRuta = Annotated[int, RutaParam(gt=0, le=MAX_BIGINT)]

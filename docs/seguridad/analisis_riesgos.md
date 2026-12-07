@@ -51,7 +51,7 @@ controles que ya hay, controles propuestos, y la valoración.
 - **Controles propuestos:**
   - En Fedora, solo el usuario que administra la base en el grupo `docker` (revisar con `getent group docker`).
   - Docker *rootless* o `userns-remap` en Fedora (no antes de la defensa: puede romper los permisos de los volúmenes; con limitar el grupo `docker` basta por ahora).
-  - Bloqueo de pantalla y sesión con contraseña en la Mac y la Fedora (va con el hardening de Alexis).
+  - Bloqueo de pantalla y sesión con contraseña en la Mac y la Fedora (no entró en el hardening del #99: queda como propuesta).
   - No usar `down -v` en la Mac de la demo (ya está anotado en la guía de HTTPS).
 - **Valoración:** probabilidad Baja · impacto Alto · prioridad Media · riesgo residual aceptado:
   sí, si en Fedora solo el admin está en `docker`. Razón: son dos equipos personales con pocos
@@ -61,9 +61,9 @@ controles que ya hay, controles propuestos, y la valoración.
 
 - **Activo:** el nodo remoto (Fedora) y, a través de él, `pg-a3`/`pg-b3` y la copia de `db/.env`.
 - **Vulnerabilidad:** la ACL de Tailscale (D18) deja pasar de la Mac al puerto **22** de Fedora.
-  La configuración de fábrica de Fedora acepta contraseña (`PasswordAuthentication yes`) y deja
-  entrar a root con llave (`PermitRootLogin prohibit-password`). **Por verificar con Ricardo:** confirmar en la Fedora con
-  `sudo sshd -T | grep -Ei 'passwordauth|permitroot|pubkeyauth'` antes de escribirlo como hecho.
+  Hasta el 5 dic tenía la configuración de fábrica de Fedora: aceptaba contraseña y dejaba entrar
+  a root con llave. Alexis lo comprobó antes del hardening: `ssh -o PubkeyAuthentication=no`
+  terminaba pidiendo `password:` (`docs/seguridad/hardening/hardening.md`).
   Aparte, la zona FedoraWorkstation abre 1025-65535 en la LAN (riesgo documentado en D19).
 - **Amenaza:** fuerza bruta o contraseña robada desde la Mac, o desde cualquier equipo que la ACL
   deje pasar si se cambia.
@@ -71,10 +71,17 @@ controles que ya hay, controles propuestos, y la valoración.
 - **Controles que ya hay:** ACL de Tailscale (solo la Mac llega al 22 por la VPN); el sshd de la
   Fedora solo responde por la VPN: zona `sigaf-vpn` de firewalld con solo ssh, y a
   FedoraWorkstation se le quitó ssh (D19).
-- **Controles propuestos (los aplica Alexis, lista de Ricardo del 1 dic):** solo llaves
-  (`PasswordAuthentication no`), sin root (`PermitRootLogin no`), `AllowUsers` con el usuario
-  del equipo, detección de intentos con
-  fail2ban o Suricata (IV-d.6). Evidencia: `ssh -o PubkeyAuthentication=no` rechazado.
+- **Controles aplicados el 6 dic (Alexis, #99 y #100):**
+  - Hardening de sshd (`10-sigaf-hardening.conf`): `PasswordAuthentication no`,
+    `KbdInteractiveAuthentication no`, `PermitRootLogin no`, `AllowUsers` con los dos usuarios del
+    equipo, `MaxAuthTries 3` y `LoginGraceTime 30`. Evidencia: con llave entra; sin llave responde
+    `Permission denied (publickey,...)` y ya no ofrece contraseña.
+  - IDS con fail2ban (`ids_fail2ban.md`): 3 intentos fallidos en 10 min → baneo de 5 min con
+    nftables. Probado el 6 dic con 5 intentos: los primeros dan `Permission denied` y el siguiente
+    `Connection reset`. La Mac de Ricardo está en `ignoreip` para no bloquear al administrador.
+  - Ojo: mientras dure el hardening, la ACL también deja llegar al 22 a la laptop de Alexis (con
+    su usuario `alexis`, fuera del grupo `docker`). Es temporal: al terminar las defensas se quitan
+    el usuario, el share de Tailscale y esa regla de la ACL (`hardening.md`).
 - **Valoración:** probabilidad Baja · impacto Alto · prioridad Media · riesgo residual aceptado:
   sí, con solo llaves y sin root. Razón: la ACL deja llegar solo a la Mac, pero si alguien entra
   controla el nodo remoto completo; el control es barato.
@@ -118,6 +125,31 @@ controles que ya hay, controles propuestos, y la valoración.
   sí, con 2FA y video de respaldo. Razón: cambiar la ACL requiere la cuenta de administración;
   lo más probable es una falla de conexión el día de la demo.
 
+### R-FUNNEL. API y app web publicadas en Internet con Tailscale Funnel
+
+- **Activo:** la API (y con ella las calificaciones, los datos personales y las cuentas) y la app web.
+- **Vulnerabilidad:** desde el #90, tailscaled publica el HAProxy del 8444 en una URL pública
+  `*.ts.net`. Ya no solo llega la LAN o la tailnet: cualquiera en Internet puede intentar el
+  login y las rutas de la API. El escaneo ZAP se hizo antes, contra el 8443, y **no cubrió el
+  8444** (ver `escaneo_vulnerabilidades.md`).
+- **Amenaza:** fuerza bruta o *credential stuffing* contra `/api/auth/login`, robots que buscan
+  rutas conocidas (`/docs`, `/admin`), y que un fallo de la Mac o de Tailscale tumbe la URL de la demo.
+- **C-I-A:** C e I si alguien adivina una contraseña; A si la URL cae o si el límite de intentos
+  bloquea a usuarios legítimos.
+- **Controles que ya hay (#90, #92):** TLS con el certificado público de Tailscale; en Docker el
+  8444 solo escucha en `127.0.0.1`, así que solo entra por tailscaled; lista blanca de rutas
+  (`/api/health`, `auth`, `alumno`, `profesor`, `estadisticas`, `mensajes`, `admin`), lo demás da
+  404; `/docs`, `/redoc` y `/openapi.json` no salen a Internet; `/api/admin` responde 403
+  `admin_solo_tailnet` si la petición no trae la identidad de la tailnet; límite de 10 logins
+  fallidos por minuto por IP (429); los mismos encabezados de seguridad del 8443 en las
+  respuestas de la API; la IP real del cliente llega a la bitácora de accesos.
+- **Controles propuestos:** correr un baseline de ZAP contra la URL pública y guardar la
+  evidencia; apagar Funnel fuera de las defensas (`tailscale funnel off`); dejar el 8443 en la
+  LAN como plan B (ya está).
+- **Valoración:** probabilidad Media · impacto Alto · prioridad Alta · riesgo residual aceptado:
+  sí, solo durante la entrega y las defensas. Razón: es la única forma de tener una URL pública
+  sin servidor propio, y los controles dejan fuera al admin y frenan la fuerza bruta.
+
 ### R-CALIF. Alteración de calificaciones
 
 El riesgo es que alguien cambie una calificación sin dejar rastro. Lo mitigué así:
@@ -144,7 +176,11 @@ El riesgo es que alguien cambie una calificación sin dejar rastro. Lo mitigué 
 
 - **Fuerza bruta en el login:** cada intento, bueno o malo, queda en `bitacora_acceso` (#11) y
   la respuesta es el mismo 401 para correo inexistente, contraseña mala o cuenta inactiva.
-  **No hay bloqueo de intentos** (no está implementado).
+  Desde el #90, HAProxy cuenta los 401 de `/auth/login` por IP y responde **429** con
+  `Retry-After: 60` al llegar a 30 por minuto en el 8443 (en la Mac todos llegan con la misma IP
+  de OrbStack, por eso 30) y a 10 por minuto en el 8444 de Funnel (`infra/https/haproxy.cfg`).
+  Un login correcto no gasta intentos. Límite: el contador vive en la memoria de HAProxy y se
+  borra al reiniciarlo, y no bloquea por cuenta sino por IP. En SSH, fail2ban (ver R-SSH).
 - **Inyección SQL:** todas las consultas van parametrizadas con psycopg (`%s`); lo único que
   se concatena en `repositorios/mensajes.py` son constantes del mismo archivo.
 - **Inyección NoSQL:** la API sí lee MongoDB (`datos/mongo.py`, rutas de estadísticas), pero
@@ -160,7 +196,8 @@ El riesgo es que alguien cambie una calificación sin dejar rastro. Lo mitigué 
 | Riesgo | C | I | A | Probabilidad | Impacto | Prioridad | Control principal |
 |---|---|---|---|---|---|---|---|
 | R-DOCKER | ✓ | ✓ | ✓ | Baja | Alto | Media | Solo el admin en el grupo `docker` y nunca `down -v` |
-| R-SSH | ✓ | ✓ | ✓ | Baja | Alto | Media | ACL de Tailscale y solo llaves |
+| R-SSH | ✓ | ✓ | ✓ | Baja | Alto | Media | ACL de Tailscale, solo llaves y sin root (#99), fail2ban (#100) |
+| R-FUNNEL | ✓ | ✓ | ✓ | Media | Alto | Alta | Lista blanca de rutas, admin solo por la tailnet y 429 en el login |
 | R-TAILSCALE | ✓ | ✓ | ✓ | Baja | Alto | Media | ACL con `tests`, TLS en etcd y en la replicación, y 2FA |
 | R-CALIF. Alteración de calificaciones | – | ✓ | – | Media | Alto | Alta | Permisos, bloqueo de la final validada y bitácora; queda bajo |
 | Robo de token | ✓ | ✓ | – | Media | Alto | Alta | HTTPS con expiración |
