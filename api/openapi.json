@@ -2760,6 +2760,175 @@
         }
       }
     },
+    "/avisos": {
+      "get": {
+        "tags": [
+          "avisos"
+        ],
+        "summary": "Mis avisos",
+        "description": "Los 20 más recientes, del más nuevo al más viejo. Alumno: generales y de los grupos\ndonde está activo. Profesor: generales y de sus grupos. Administrador: todos.",
+        "operationId": "avisos_avisos_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Aviso"
+                  },
+                  "type": "array",
+                  "title": "Response Avisos Avisos Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin token o token inválido (inicia sesión en /auth/login)"
+          },
+          "403": {
+            "description": "Tu rol no tiene permiso para esta operación"
+          },
+          "422": {
+            "description": "Datos con formato inválido (campos marcados en 'campos')",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDeValidacion"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/avisos/generales": {
+      "post": {
+        "tags": [
+          "avisos"
+        ],
+        "summary": "Publicar un aviso general",
+        "description": "Para todos los centros: se guarda en los dos fragmentos o en ninguno.",
+        "operationId": "publicar_general_avisos_generales_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AvisoNuevo"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Aviso"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin token o token inválido (inicia sesión en /auth/login)"
+          },
+          "403": {
+            "description": "Tu rol no tiene permiso para esta operación"
+          },
+          "422": {
+            "description": "Datos con formato inválido (campos marcados en 'campos')",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDeValidacion"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/avisos/grupos/{grupo_id}": {
+      "post": {
+        "tags": [
+          "avisos"
+        ],
+        "summary": "Publicar un aviso en mi grupo",
+        "description": "Solo en un grupo que doy (mi id sale del token). La hora la pone la base.",
+        "operationId": "publicar_en_grupo_avisos_grupos__grupo_id__post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "grupo_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "exclusiveMinimum": 0,
+              "title": "Grupo Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AvisoNuevo"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Aviso"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin token o token inválido (inicia sesión en /auth/login)"
+          },
+          "403": {
+            "description": "Tu rol no tiene permiso para esta operación"
+          },
+          "422": {
+            "description": "Datos con formato inválido (campos marcados en 'campos')",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDeValidacion"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo (no se revela cuál de los dos)"
+          }
+        }
+      }
+    },
     "/admin/inscripciones": {
       "post": {
         "tags": [
@@ -4513,6 +4682,81 @@
         ],
         "title": "AsistenciaDelGrupo",
         "description": "Un alumno del grupo y su estado ese día (None: aún no se pasa lista)."
+      },
+      "Aviso": {
+        "properties": {
+          "aviso_id": {
+            "type": "integer",
+            "title": "Aviso Id"
+          },
+          "grupo_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grupo Id"
+          },
+          "origen": {
+            "type": "string",
+            "title": "Origen"
+          },
+          "titulo": {
+            "type": "string",
+            "title": "Titulo"
+          },
+          "cuerpo": {
+            "type": "string",
+            "title": "Cuerpo"
+          },
+          "publicado_en": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Publicado En"
+          },
+          "autor": {
+            "type": "string",
+            "title": "Autor"
+          }
+        },
+        "type": "object",
+        "required": [
+          "aviso_id",
+          "grupo_id",
+          "origen",
+          "titulo",
+          "cuerpo",
+          "publicado_en",
+          "autor"
+        ],
+        "title": "Aviso",
+        "description": "Un aviso como lo ve la app. grupo_id es None en los generales."
+      },
+      "AvisoNuevo": {
+        "properties": {
+          "titulo": {
+            "type": "string",
+            "maxLength": 150,
+            "minLength": 1,
+            "title": "Titulo"
+          },
+          "cuerpo": {
+            "type": "string",
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Cuerpo"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "titulo",
+          "cuerpo"
+        ],
+        "title": "AvisoNuevo"
       },
       "Body_entregar_con_archivo_alumno_tareas__tarea_id__entregas_archivo_post": {
         "properties": {
