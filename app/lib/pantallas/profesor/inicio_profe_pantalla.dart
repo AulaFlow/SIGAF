@@ -1,3 +1,5 @@
+import '../avisos_sesion_pantalla.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -91,6 +93,13 @@ class _InicioProfeState extends State<InicioProfePantalla> {
       backgroundColor: Colors.white,
       surfaceTintColor: Colors.white,
       actions: [
+        TextButton.icon(
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => const AvisosSesionPantalla()),
+          ),
+          icon: const Icon(Icons.campaign_outlined),
+          label: const Text('Avisos'),
+        ),
         IconButton(
           tooltip: 'Mensajes',
           onPressed: () => Navigator.of(context).push(
