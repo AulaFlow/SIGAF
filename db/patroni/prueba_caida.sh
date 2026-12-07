@@ -66,7 +66,10 @@ else echo "   ✘ Se perdió"; exit 1; fi
 
 echo
 echo "== 5. Sin réplica, ¿se puede escribir? (decisión del equipo: CP estricto)"
-if timeout 8 docker compose exec -T -u postgres "$REPLICA" psql -U postgres -d postgres -Atq \
+# El límite de 8 s corre DENTRO del contenedor (timeout de Debian, igual en la Mac y la Fedora).
+# Afuera no sirve: en la Fedora, docker compose exec ignora el SIGTERM de timeout y el script
+# se quedaba esperando esta escritura, que solo se confirma cuando regresa la réplica (paso 6).
+if docker compose exec -T -u postgres "$REPLICA" timeout -k 2 8 psql -U postgres -d postgres -Atq \
      -c "INSERT INTO public.prueba_caida (momento, nota) VALUES ('sin réplica', 7)" >/dev/null 2>&1; then
     echo "   (se escribió: el modo estricto no está activo)"
 else
@@ -75,11 +78,24 @@ fi
 
 echo
 echo "== 6. Regresa $PRIMARIO (se reconecta como réplica)"
-docker compose start "$PRIMARIO" >/dev/null 2>&1
+for intento in 1 2 3; do
+    if docker compose start "$PRIMARIO"; then break; fi
+    echo "   ✘ $PRIMARIO no arrancó (intento $intento de 3); reintento en 5 s"
+    sleep 5
+done
+regreso=0
 for _ in $(seq 1 120); do
-    lista "$REPLICA" | awk -F'\t' -v n="$PRIMARIO" '$2==n && $4=="Sync Standby" && $5=="streaming" {ok=1} END {exit !ok}' && break
+    if lista "$REPLICA" | awk -F'\t' -v n="$PRIMARIO" '$2==n && $4=="Sync Standby" && $5=="streaming" {ok=1} END {exit !ok}'; then
+        regreso=1; break
+    fi
     sleep 1
 done
+if [ "$regreso" = 0 ]; then
+    echo "   ✘ $PRIMARIO no regresó como réplica en 2 min. Estado y últimos logs:"
+    docker compose ps -a "$PRIMARIO"
+    docker compose logs --tail 30 "$PRIMARIO"
+    exit 1
+fi
 lista "$REPLICA"
 sql "$REPLICA" "INSERT INTO public.prueba_caida (momento, nota) VALUES ('después de regresar', 10)"
 echo "   ✔ Ya se puede escribir otra vez. Lo que quedó guardado:"
