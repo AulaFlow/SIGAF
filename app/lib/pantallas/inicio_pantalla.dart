@@ -1,3 +1,5 @@
+import 'avisos_sesion_pantalla.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -39,6 +41,7 @@ class _InicioState extends State<InicioPantalla> {
     'Mensajes',
     'Mi aula',
     'Mi situacion',
+    'Avisos',
   ];
 
   static const icons = [
@@ -49,6 +52,7 @@ class _InicioState extends State<InicioPantalla> {
     Icons.forum_rounded,
     Icons.school_outlined,
     Icons.insights_rounded,
+    Icons.campaign_outlined,
   ];
 
   void navegar(int i) {
@@ -322,6 +326,9 @@ class _InicioState extends State<InicioPantalla> {
             );
             break;
 
+          case 7:
+            pagina = const AvisosSesionPantalla();
+            break;
           case 6:
             pagina = const SituacionPantalla();
             break;
